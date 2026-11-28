@@ -1,8 +1,10 @@
+import logging
 from decimal import Decimal, ROUND_HALF_UP
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import F
+from django.db.models import F, Q
+from django.utils import timezone
 
 from apps.products.models import (
     Inventory,
@@ -12,7 +14,16 @@ from apps.products.models import (
     VariantInventory,
     sync_product_stock,
 )
-from .models import Coupon, Order, get_delivery_fee_for_region
+from .models import Cart, CartItem, Coupon, Order, OrderItem, get_delivery_fee_for_region
+
+
+logger = logging.getLogger(__name__)
+
+
+class CheckoutInProgress(ValueError):
+    def __init__(self, order):
+        super().__init__("A checkout for this cart is already in progress. Check its status before trying again.")
+        self.order = order
 
 
 class OrderService:
@@ -58,6 +69,13 @@ class OrderService:
         )
 
     @staticmethod
+    def active_checkout(cart):
+        return cart.checkout_orders.filter(
+            Q(status__in=(Order.STATUS_PENDING, Order.STATUS_INITIATED, Order.STATUS_PAYMENT_FAILED))
+            | Q(paid_at__isnull=False, inventory_deducted_at__isnull=True, inventory_restored=False)
+        ).first()
+
+    @staticmethod
     def process_checkout(
         cart,
         user=None,
@@ -82,8 +100,10 @@ class OrderService:
         """
         with transaction.atomic():
             # Lock the cart to prevent concurrent duplicate checkouts
-            from apps.orders.models import Cart
             cart = Cart.objects.select_for_update().get(pk=cart.pk)
+            active_order = OrderService.active_checkout(cart)
+            if active_order:
+                raise CheckoutInProgress(active_order)
 
             if not cart.items.exists():
                 raise ValueError("Cart is empty or already checked out")
@@ -92,8 +112,11 @@ class OrderService:
                 shipping_name,
                 user=user,
             )
-            cart_items = cart.items.select_related("product", "variant").all()
+            cart_items = list(
+                cart.items.select_related("product", "variant").select_for_update(of=("self",)).order_by("pk")
+            )
             product_ids = [ci.product_id for ci in cart_items]
+            list(Product.objects.select_for_update().filter(pk__in=product_ids).order_by("pk").values_list("pk", flat=True))
             variant_ids = [ci.variant_id for ci in cart_items if ci.variant_id]
 
             inventories = {
@@ -139,7 +162,7 @@ class OrderService:
                     unit_price = ci.product.price + (variant.price_modifier if variant else Decimal("0.00"))
                     line_total = unit_price * ci.quantity
                     subtotal += line_total
-                    items.append((ci.product, variant, ci.quantity, unit_price, inv, True))
+                    items.append((ci, variant, unit_price, inv))
                     continue
 
                 # If product now has active variants, require a variant selection
@@ -155,7 +178,7 @@ class OrderService:
                 unit_price = ci.product.price
                 line_total = unit_price * ci.quantity
                 subtotal += line_total
-                items.append((ci.product, None, ci.quantity, unit_price, inv, False))
+                items.append((ci, None, unit_price, inv))
 
             discount_amount = 0
             if coupon and coupon.is_active and coupon.is_valid():
@@ -180,10 +203,10 @@ class OrderService:
                 Decimal("1"), rounding=ROUND_HALF_UP
             )
 
-            from .models import Order, OrderItem
-
             order = Order.objects.create(
                 user=user,
+                checkout_cart=cart,
+                checkout_preserves_cart=True,
                 subtotal=subtotal,
                 discount_amount=discount_amount,
                 delivery_fee=delivery_fee,
@@ -207,7 +230,9 @@ class OrderService:
                 shipping_notes=notes,
             )
 
-            for product, variant, qty, price, inv, is_variant in items:
+            for cart_item, variant, price, inv in items:
+                product, qty = cart_item.product, cart_item.quantity
+                is_variant = variant is not None
                 # Reserve stock only. Deduction happens after payment confirmation.
                 if is_variant:
                     updated = VariantInventory.objects.filter(
@@ -223,6 +248,7 @@ class OrderService:
                     raise ValueError(f"Product {product.name} out of stock. Available: {inv.available()}")
                 OrderItem.objects.create(
                     order=order,
+                    checkout_cart_item=cart_item,
                     product=product,
                     variant_reference=str(variant.pk) if variant else None,
                     variant_details=(
@@ -254,8 +280,68 @@ class OrderService:
                 if is_variant:
                     sync_product_stock(product)
 
-            cart.items.all().delete()
             return order
+
+    @staticmethod
+    def settle_paid_checkout(order_id):
+        """Commit this order's reserved stock and remove its cart quantities once."""
+        from .invoice import has_completed_order_payment
+
+        with transaction.atomic():
+            order = Order.objects.select_for_update().get(pk=order_id)
+            if order.inventory_deducted_at:
+                return "already settled"
+            if order.inventory_restored or not has_completed_order_payment(order):
+                raise ValueError("Checkout settlement requires a completed payment and reserved stock.")
+
+            if order.checkout_cart_id:
+                Cart.objects.select_for_update().filter(pk=order.checkout_cart_id).first()
+            items = list(order.items.order_by("product_id", "variant_reference", "pk"))
+            list(Product.objects.select_for_update().filter(
+                pk__in=[item.product_id for item in items]
+            ).order_by("pk").values_list("pk", flat=True))
+            lines = {
+                item.pk: item
+                for item in CartItem.objects.select_for_update().filter(
+                    pk__in=[item.checkout_cart_item_id for item in items]
+                ).order_by("pk")
+            }
+            for item in items:
+                if item.variant_reference:
+                    inventory = VariantInventory.objects.filter(variant_id=item.variant_reference)
+                else:
+                    inventory = Inventory.objects.filter(product_id=item.product_id)
+                updated = inventory.filter(
+                    reserved__gte=item.quantity, quantity__gte=item.quantity
+                ).update(quantity=F("quantity") - item.quantity, reserved=F("reserved") - item.quantity)
+                if updated != 1:
+                    raise ValueError("Reserved stock does not match the paid order.")
+                if item.variant_reference:
+                    sync_product_stock(item.product_id)
+                else:
+                    stock = inventory.values_list("quantity", flat=True).get()
+                    Product.objects.filter(pk=item.product_id).update(stock=stock)
+
+                line = lines.get(item.checkout_cart_item_id)
+                if line is not None:
+                    if line.quantity <= item.quantity:
+                        line.delete()
+                    else:
+                        line.quantity -= item.quantity
+                        line.save(update_fields=["quantity", "updated_at"])
+
+            order.inventory_deducted_at = timezone.now()
+            order.save(update_fields=["inventory_deducted_at", "updated_at"])
+            return "success"
+
+    @staticmethod
+    def settle_verified_payment(order):
+        """Keep verified payment durable even if stock needs reconciliation."""
+        if order.checkout_preserves_cart:
+            try:
+                OrderService.settle_paid_checkout(order.pk)
+            except ValueError:
+                logger.warning("Verified order %s needs checkout settlement review", order.pk)
 
     @staticmethod
     def cancel_order(order):
@@ -279,11 +365,21 @@ class OrderService:
             ):
                 raise ValueError("Confirm the M-Pesa payment outcome before cancelling this order.")
 
+            if payment and payment.payment_method in {"paypal", "card"} and (
+                isinstance(payment.raw_callback_json, dict)
+                and payment.raw_callback_json.get("paypal_capture_requested")
+            ):
+                raise ValueError("Confirm the PayPal payment outcome before cancelling this order.")
+
             if order.inventory_restored:
                 order.transition_to(Order.STATUS_CANCELLED, publish=False)
                 return order
 
-            for item in order.items.select_related("product").all():
+            items = list(order.items.select_related("product").order_by("product_id", "variant_reference", "pk"))
+            list(Product.objects.select_for_update().filter(
+                pk__in=[item.product_id for item in items]
+            ).order_by("pk").values_list("pk", flat=True))
+            for item in items:
                 if item.variant_reference:
                     variant_inventory = OrderService._get_locked_variant_inventory_by_reference(item.variant_reference)
                     if variant_inventory:

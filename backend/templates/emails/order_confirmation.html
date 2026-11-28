@@ -1,6 +1,6 @@
 {% extends "emails/base_email.html" %}
 
-{% block title %}Order Confirmed — Malaika Nest{% endblock %}
+{% block title %}Order Received — Malaika Nest{% endblock %}
 
 {% block accent_bar %}
 <tr>
@@ -24,7 +24,7 @@
       <tr><td style="height:20px;font-size:0;line-height:0;">&nbsp;</td></tr>
       <tr>
         <td style="font-family:Georgia,'Times New Roman',serif;font-size:30px;font-weight:700;color:#FFFFFF;line-height:1.3;">
-          🎉 Order Confirmed!
+          Order received
         </td>
       </tr>
       <tr><td style="height:8px;font-size:0;line-height:0;">&nbsp;</td></tr>
@@ -47,7 +47,7 @@
       </tr>
       <tr>
         <td style="padding-top:16px;font-family:'Segoe UI',Arial,sans-serif;font-size:15px;color:#6B4A3A;line-height:1.7;">
-          We've received your order <strong>#{{ order.id }}</strong> and it's now being processed with care from our Likoni shop. Keep this email safe — it's your receipt and order reference.
+          We've received your order <strong>{{ order.receipt_number }}</strong>. {% if order.paid_at %}Payment has been confirmed.{% else %}Payment has not yet been confirmed.{% endif %} Keep this email to track your order securely.
         </td>
       </tr>
 
@@ -226,9 +226,9 @@
             </tr>
             <tr>
               <td style="font-family:'Segoe UI',Arial,sans-serif;font-size:14px;color:#6B4A3A;line-height:2.0;">
-                ✅ We're preparing your order at Tawakal Toto Shop, Likoni<br>
-                📦 You'll receive a <strong>shipping confirmation</strong> with tracking when it ships<br>
-                🚚 Delivery: {{ order.get_delivery_region_display }} — estimated {{ order.get_estimated_delivery_display|default:"1-3 business days" }}<br>
+                We will begin preparing your order after payment has been confirmed.<br>
+                We will contact you with delivery or collection details when available.<br>
+                Delivery: {{ order.get_delivery_region_display }}<br>
                 💬 Questions? Reply to this email or <a href="https://wa.me/254726771321" style="color:#C8956C;text-decoration:none;">WhatsApp us</a>
               </td>
             </tr>

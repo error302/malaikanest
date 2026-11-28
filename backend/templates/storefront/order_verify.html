@@ -15,7 +15,7 @@
         Verify Order #{{ receipt_number }}
       </h1>
       <p class="text-xs sm:text-sm text-stone-600 leading-relaxed">
-        To protect your customer details and delivery address, please enter the phone number or email used when placing this order.
+        To protect your customer details and delivery address, use the secure link in your order confirmation email, or sign in to your account.
       </p>
     </div>
 
@@ -29,15 +29,15 @@
       {% csrf_token %}
       <div>
         <label for="verify" class="block text-xs font-bold uppercase tracking-wider text-stone-700 mb-1">
-          Phone Number or Email Address <span class="text-red-500">*</span>
+          Secure order access code <span class="text-red-500">*</span>
         </label>
         <input 
           type="text" 
-          name="verify" 
+          name="token"
           id="verify" 
           required 
           autofocus 
-          placeholder="e.g. 0722 000 000 or your.email@domain.com"
+          placeholder="Your secure order access code"
           class="w-full bg-[#FAF7F2] border border-[#EADBCE] rounded-xl px-3.5 py-2.5 text-sm text-[#2C1810] focus:outline-none focus:border-[#8B6914] focus:ring-1 focus:ring-[#8B6914]"
         >
       </div>

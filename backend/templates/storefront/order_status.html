@@ -24,8 +24,9 @@
       <p id="payment-description" class="mt-1 text-sm leading-relaxed text-stone-700">
         {% if is_paid %}We’ve confirmed your payment and will prepare your order.
         {% elif payment_state == 'pending' %}Approve the prompt on your phone. This page will update automatically.
-        {% elif payment_state == 'review' %}If M-Pesa debited you, keep your receipt and contact the shop before paying again.
-        {% elif payment_state == 'closed' %}Contact the shop if M-Pesa debited you for this order.
+        {% elif payment_state == 'review' %}If you were charged, contact the shop before trying to pay again.
+        {% elif can_retry %}Your cart is still available. You can return to checkout to try again.
+        {% elif payment_state == 'closed' %}Contact the shop if you were charged for this order.
         {% elif payment_state == 'manual' %}Follow the instructions below to complete your payment.
         {% else %}Contact the shop if you need help completing payment.{% endif %}
       </p>
@@ -37,6 +38,7 @@
         <a href="{{ whatsapp_order_link }}" class="underline underline-offset-4 py-3" rel="noopener noreferrer">Contact the shop</a>
       </div>
     {% endif %}
+    <a id="payment-retry" href="{% url 'storefront:checkout' %}" class="coast-button coast-button-mango mt-4" {% if not can_retry %}hidden{% endif %}>Return to checkout</a>
     <p id="payment-connection" class="mt-2 text-sm text-stone-700" role="status"></p>
 
     <!-- Manual Till Instructions (Shown if payment is pending) -->
@@ -179,7 +181,7 @@
 </div>
 
 {% if not is_paid and payment_state != 'closed' %}
-<script src="{% static 'storefront/payment-status.js' %}" defer
+<script src="{% static 'storefront/payment-status.js' %}?v=2" defer
         data-poll-url="{% url 'storefront:order_status_poll' order.receipt_number %}"
         data-initial-state="{{ payment_state }}"></script>
 {% endif %}

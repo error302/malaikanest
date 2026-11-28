@@ -3,6 +3,7 @@ import logging
 from datetime import datetime
 
 from django.conf import settings
+from django.db.models import F
 from django.template.loader import render_to_string
 
 try:
@@ -25,6 +26,21 @@ except ImportError:
     magic = None
 
 logger = logging.getLogger('apps.orders')
+
+
+def has_completed_order_payment(order):
+    """Consult persisted order and payment records before issuing paid documents."""
+    from .models import Order
+
+    return Order.objects.filter(
+        pk=order.pk,
+        paid_at__isnull=False,
+        status__in=(Order.STATUS_PAID, Order.STATUS_PROCESSING, Order.STATUS_SHIPPED, Order.STATUS_DELIVERED),
+        payment__status="completed",
+        payment__payment_method=F("payment_method"),
+        payment__amount=F("total"),
+        payment__completed_at__isnull=False,
+    ).exists()
 
 
 def _get_or_create_invoice_number(order, invoice_number=None):
@@ -157,6 +173,9 @@ def generate_invoice_pdf(order, invoice_number=None):
     Generate PDF invoice for an order.
     Returns the PDF bytes and invoice number, or (None, None) on failure.
     """
+    if not has_completed_order_payment(order):
+        return None, None
+
     try:
         invoice_number = _get_or_create_invoice_number(order, invoice_number)
         context = _build_invoice_context(order, invoice_number)
@@ -185,6 +204,9 @@ def save_invoice_pdf(order):
     Returns the saved invoice object.
     """
     from .models import Invoice
+
+    if not has_completed_order_payment(order):
+        return None
 
     try:
         invoice, _ = Invoice.objects.get_or_create(order=order)
@@ -216,6 +238,9 @@ def save_invoice_pdf(order):
 def generate_invoice_html(order):
     """Generate HTML invoice for an order (fallback)."""
     from .models import Invoice
+
+    if not has_completed_order_payment(order):
+        return None
 
     invoice_obj, _ = Invoice.objects.get_or_create(order=order)
     invoice_number = invoice_obj.invoice_number or Invoice.generate_invoice_number()

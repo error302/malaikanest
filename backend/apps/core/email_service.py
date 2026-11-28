@@ -51,7 +51,7 @@ class EmailService:
         ),
         ORDER_CONFIRMATION: (
             "emails/order_confirmation.html",
-            "Order Confirmation - #{order_id}",
+            "Order received - #{order_id}",
         ),
         PAYMENT_CONFIRMATION: (
             "emails/payment_confirmation.html",
@@ -103,6 +103,9 @@ class EmailService:
     def _attach_invoice_pdf(cls, message: EmailMultiAlternatives, invoice) -> None:
         """Attach an invoice PDF to the message, falling back to regeneration."""
         if not invoice or not invoice.pdf_file:
+            return
+        from apps.orders.invoice import has_completed_order_payment
+        if not has_completed_order_payment(invoice.order):
             return
 
         filename = getattr(invoice.pdf_file, "name", "") or f"invoice-{invoice.invoice_number}.pdf"
@@ -278,6 +281,11 @@ class EmailService:
 
     @classmethod
     def send_payment_confirmation(cls, order, invoice=None) -> tuple[bool, str]:
+        from apps.orders.invoice import has_completed_order_payment
+        if not has_completed_order_payment(order):
+            return False, "Payment has not been confirmed."
+        if invoice is not None and invoice.order_id != order.pk:
+            return False, "Invoice does not match the order."
         inv_num = invoice.invoice_number if invoice else order.id
         subject = cls._format_subject(cls.TEMPLATE_MAP[PAYMENT_CONFIRMATION][1], invoice_number=inv_num)
         context = {
@@ -357,6 +365,11 @@ class EmailService:
 
     @classmethod
     def send_invoice(cls, order, invoice=None) -> tuple[bool, str]:
+        from apps.orders.invoice import has_completed_order_payment
+        if not has_completed_order_payment(order):
+            return False, "Payment has not been confirmed."
+        if invoice is not None and invoice.order_id != order.pk:
+            return False, "Invoice does not match the order."
         subject = cls._format_subject(cls.TEMPLATE_MAP[INVOICE][1], order_id=order.id)
         context = {
             "order": order,

@@ -30,6 +30,11 @@ def _dispatch_outbox_event(event):
         # Reduce inventory, generate invoice, send confirmation email.
         order_id = event.payload.get("order_id")
         if order_id:
+            from apps.orders.models import Order
+            from apps.orders.services import OrderService
+
+            if Order.objects.filter(pk=order_id, checkout_preserves_cart=True).exists():
+                OrderService.settle_paid_checkout(order_id)
             PaymentService.trigger_post_payment_tasks(order_id)
         else:
             logger.error("Outbox: order.paid event %s missing order_id in payload", event.id)

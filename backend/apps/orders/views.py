@@ -113,6 +113,13 @@ class CartViewSet(viewsets.ViewSet):
         # New locked implementation (kept early-return to avoid legacy code path).
         try:
             with transaction.atomic():
+                if request.user.is_authenticated:
+                    cart, _ = Cart.objects.get_or_create(user=request.user)
+                else:
+                    cart = self._get_or_create_guest_cart(request)
+
+                cart = Cart.objects.select_for_update().get(pk=cart.pk)
+
                 variant = None
                 if variant_id:
                     inv = self._get_locked_variant_inventory(variant_id)
@@ -125,13 +132,6 @@ class CartViewSet(viewsets.ViewSet):
                     product_id = variant.product_id
                 else:
                     inv = self._get_locked_inventory(product_id)
-
-                if request.user.is_authenticated:
-                    cart, _ = Cart.objects.get_or_create(user=request.user)
-                else:
-                    cart = self._get_or_create_guest_cart(request)
-
-                cart = Cart.objects.select_for_update().get(pk=cart.pk)
 
                 ci_query = CartItem.objects.select_for_update().filter(cart=cart)
                 ci = (
@@ -296,16 +296,10 @@ class CartViewSet(viewsets.ViewSet):
             # Persist delivery region on cart for consistent totals in responses.
             Cart.objects.filter(pk=cart.pk).update(delivery_region=delivery_region)
 
-            user = None
-            try:
-                user = User.objects.get(email=guest_email)
-            except User.DoesNotExist:
-                pass
-
             try:
                 order = OrderService.process_checkout(
                     cart=cart,
-                    user=user,
+                    user=None,
                     guest_email=guest_email,
                     guest_phone=guest_phone,
                     coupon=coupon,
@@ -341,7 +335,12 @@ class CartViewSet(viewsets.ViewSet):
             data = serializer.data
             if pm == "till":
                 data["mpesa_receipt_number"] = till_code
-            return Response({**data, "is_guest": True, "guest_checkout": True})
+            response = Response({
+                **data, "is_guest": True, "guest_checkout": True, "checkout_token": order.checkout_token,
+            })
+            from django.utils.cache import add_never_cache_headers
+            add_never_cache_headers(response)
+            return response
 
         if not request.user.is_authenticated:
             return Response(
@@ -549,7 +548,20 @@ class CartViewSet(viewsets.ViewSet):
 
         user_cart, _ = Cart.objects.get_or_create(user=request.user)
 
+        from .services import OrderService
+
         with transaction.atomic():
+            locked = {cart.pk: cart for cart in Cart.objects.select_for_update().filter(
+                pk__in=(user_cart.pk, guest_cart.pk)
+            ).order_by("pk")}
+            guest_cart = locked.get(guest_cart.pk)
+            if guest_cart is None:
+                return Response(CartSerializer(self._get_prefetched_cart(user_cart.pk)).data)
+            if OrderService.active_checkout(guest_cart) or OrderService.active_checkout(user_cart):
+                return Response(
+                    {"detail": "Wait for the current checkout before merging these carts."},
+                    status=status.HTTP_409_CONFLICT,
+                )
             guest_items = list(guest_cart.items.select_related("product", "variant").all())
 
             if guest_items:
@@ -730,6 +742,9 @@ class OrderViewSet(viewsets.ReadOnlyModelViewSet):
         import requests
 
         order = self.get_object()
+        from .invoice import has_completed_order_payment
+        if not has_completed_order_payment(order):
+            return Response({"detail": "A paid receipt is not available until payment is confirmed."}, status=status.HTTP_403_FORBIDDEN)
 
         try:
             invoice = order.invoice

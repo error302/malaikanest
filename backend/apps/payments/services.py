@@ -250,6 +250,8 @@ class PaymentService:
             order.paid_at = timezone.now()
             order.save(update_fields=["status", "payment_method", "mpesa_receipt_number", "transaction_id", "paid_at", "updated_at"])
 
+        from apps.orders.services import OrderService
+        OrderService.settle_verified_payment(order)
         audit_log(
             event_type="reconcile_completed",
             payload={"mock": True, "payment_id": payment.id, "order_id": payment.order_id},

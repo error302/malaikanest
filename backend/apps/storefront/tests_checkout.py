@@ -94,6 +94,13 @@ class StorefrontCheckoutTests(TestCase):
         self.assertIn("KES 5000", confirmation)
         self.assertIn("KES 5000", render_to_string("emails/payment_confirmation.html", {"order": order}))
 
+    def test_unpaid_order_email_does_not_claim_payment_or_fulfilment(self):
+        order = Order.objects.create(total=Decimal("100"), status=Order.STATUS_PENDING)
+        email = render_to_string("emails/order_confirmation.html", {"order": order})
+        self.assertIn("Payment has not yet been confirmed", email)
+        self.assertNotIn("it's your receipt", email)
+        self.assertNotIn("We're preparing your order", email)
+
     def test_old_checkout_submission_cannot_create_a_till_order(self):
         self._add_product_to_cart()
         response = self.client.post(reverse("storefront:checkout"), {
@@ -134,8 +141,9 @@ class StorefrontCheckoutTests(TestCase):
         capture.assert_called_once_with("QA-PAYPAL", payment)
         self.assertRedirects(response, reverse("storefront:order_status", args=[order.receipt_number]))
 
-    def test_guest_checkout_places_order_and_reserves_stock(self):
-        """Submitting the checkout form reserves stock, clears cart, and creates order."""
+    @patch("apps.storefront.views_checkout.PaymentService.initiate_mpesa_stk")
+    def test_guest_checkout_places_order_and_reserves_stock(self, initiate_stk):
+        """Submitting checkout reserves stock and keeps the cart until payment is verified."""
         self._add_product_to_cart(quantity=4)
 
         post_data = {
@@ -171,9 +179,9 @@ class StorefrontCheckoutTests(TestCase):
         self.assertEqual(self.product.inventory.reserved, 4)
         self.assertEqual(self.product.inventory.available(), 4)
 
-        # Cart cleared
+        # The order is still unpaid, so the cart is unchanged.
         cart = Cart.objects.filter(session_key=self.client.session.session_key).first()
-        self.assertEqual(cart.items.count(), 0)
+        self.assertEqual(cart.items.get().quantity, 4)
 
         # Order confirmation page rendered
         self.assertContains(response, order.receipt_number)
@@ -206,13 +214,62 @@ class StorefrontCheckoutTests(TestCase):
         # With correct token -> 200
         auth_response = unauth_client.get(
             reverse("storefront:order_status", kwargs={"receipt_number": order.receipt_number})
-            + f"?token={order.checkout_token}"
+            + f"?token={order.checkout_token}",
+            follow=True,
         )
         self.assertEqual(auth_response.status_code, 200)
         self.assertContains(auth_response, order.receipt_number)
         self.assertContains(auth_response, "Zahra Ali")
 
-    def test_order_status_poll_endpoint(self):
+    def test_guest_contact_details_do_not_authorize_order_access(self):
+        from django.core.cache import cache
+        cache.clear()
+        order = Order.objects.create(
+            total=Decimal("100"), guest_email="private@example.com",
+            guest_phone="254722000001", shipping_phone="254722000001",
+            shipping_first_name="Private", shipping_last_name="Customer",
+        )
+        visitor = Client()
+        status_url = reverse("storefront:order_status", args=[order.receipt_number])
+        for contact in ("private@example.com", "0722000001"):
+            response = visitor.post(status_url, {"verify": contact})
+            self.assertEqual(response.status_code, 403)
+            self.assertNotContains(response, "Private Customer", status_code=403)
+            response = visitor.post(reverse("storefront:order_lookup"), {
+                "order_ref": order.receipt_number, "contact": contact,
+            })
+            self.assertEqual(response.status_code, 200)
+            self.assertNotIn(f"order_token_{order.receipt_number}", visitor.session)
+
+    def test_guest_tracking_token_authorizes_only_its_order(self):
+        from django.core.cache import cache
+        cache.clear()
+        order = Order.objects.create(total=Decimal("100"), guest_email="owner@example.com")
+        other = Order.objects.create(total=Decimal("200"), guest_email="other@example.com")
+        visitor = Client()
+        url = reverse("storefront:order_lookup")
+        response = visitor.post(url, {"order_ref": other.receipt_number, "contact": order.checkout_token})
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn(f"order_token_{other.receipt_number}", visitor.session)
+        response = visitor.post(url, {"order_ref": order.receipt_number, "contact": "😀"})
+        self.assertEqual(response.status_code, 200)
+        response = visitor.post(url, {"order_ref": order.receipt_number, "contact": order.checkout_token})
+        self.assertRedirects(response, reverse("storefront:order_status", args=[order.receipt_number]))
+
+    def test_signed_in_customer_can_track_own_order_without_guest_code(self):
+        from django.contrib.auth import get_user_model
+        from django.core.cache import cache
+        cache.clear()
+        customer = get_user_model().objects.create_user(
+            email="tracking-owner@example.com", phone_number="+254700000123", password="password123"
+        )
+        order = Order.objects.create(user=customer, total=Decimal("100"))
+        self.client.force_login(customer)
+        response = self.client.post(reverse("storefront:order_lookup"), {"order_ref": order.receipt_number})
+        self.assertRedirects(response, reverse("storefront:order_status", args=[order.receipt_number]))
+
+    @patch("apps.storefront.views_checkout.PaymentService.initiate_mpesa_stk")
+    def test_order_status_poll_endpoint(self, initiate_stk):
         """Polling endpoint returns order status and paid flag as JSON."""
         self._add_product_to_cart(quantity=1)
         self.client.post(
@@ -238,9 +295,13 @@ class StorefrontCheckoutTests(TestCase):
         self.assertFalse(data["is_paid"])
 
         # Update order to paid
+        from django.utils import timezone
+
         order.status = "paid"
+        order.paid_at = timezone.now()
         order.mpesa_receipt_number = "QKD1234567"
         order.save()
+        Payment.objects.filter(order=order).update(status="completed", completed_at=timezone.now())
 
         # Poll endpoint reflects paid
         resp_paid = self.client.get(f"{poll_url}?token={order.checkout_token}")

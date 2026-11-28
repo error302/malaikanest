@@ -360,6 +360,9 @@ class Order(BaseModel):
     # released/restored for this order so a retried/duplicated restore_inventory
     # task cannot create phantom stock.
     inventory_restored = models.BooleanField(default=False)
+    checkout_cart = models.ForeignKey(Cart, on_delete=models.SET_NULL, null=True, blank=True, related_name="checkout_orders", editable=False)
+    checkout_preserves_cart = models.BooleanField(default=False, editable=False)
+    inventory_deducted_at = models.DateTimeField(null=True, blank=True, editable=False)
     
     # Gift order
     is_gift = models.BooleanField(default=False)
@@ -485,6 +488,10 @@ class Order(BaseModel):
 
 class OrderItem(BaseModel):
     order = models.ForeignKey(Order, related_name='items', on_delete=models.CASCADE, db_index=True)
+    checkout_cart_item = models.ForeignKey(
+        CartItem, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="checkout_order_items", editable=False,
+    )
     product = models.ForeignKey(Product, on_delete=models.PROTECT)
     variant_reference = models.CharField(max_length=64, blank=True, null=True, db_index=True)
     variant_details = models.JSONField(blank=True, null=True)

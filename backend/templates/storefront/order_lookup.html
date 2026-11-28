@@ -13,7 +13,7 @@
         Track Your Order
       </h1>
       <p class="text-xs sm:text-sm text-stone-600 leading-relaxed">
-        Enter your order number and the phone number or email you used at checkout.
+        Use the secure link in your order email, or enter your order number. Guests also need their secure access code.
       </p>
     </div>
 
@@ -39,17 +39,16 @@
 
       <div>
         <label for="contact" class="block text-xs font-bold uppercase tracking-wider text-stone-700 mb-1">
-          Phone Number or Email <span class="text-red-500">*</span>
+          Secure access code {% if not request.user.is_authenticated %}<span class="text-red-500">*</span>{% else %}<span class="normal-case font-normal">(for guest orders)</span>{% endif %}
         </label>
         <input 
           type="text" 
           name="contact" 
           id="contact" 
-          required 
-          autocomplete="tel"
+          {% if not request.user.is_authenticated %}required{% endif %}
+          autocomplete="off"
           enterkeyhint="go"
-          value="{{ contact|default:'' }}"
-          placeholder="07XX XXX XXX or name@email.com"
+          placeholder="Secure order access code"
           class="w-full bg-[#FAF7F2] border border-[#EADBCE] rounded-xl px-3.5 py-3 text-base text-[#2C1810] focus:outline-none focus:border-[#8B6914] focus:ring-1 focus:ring-[#8B6914] min-h-[48px]"
         >
       </div>

@@ -5,6 +5,8 @@ import hashlib
 import json
 import logging
 import os
+from urllib.parse import urlencode
+from uuid import UUID
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 import requests
@@ -38,24 +40,23 @@ def resolve_order_for_request(request, order_id):
 
     Authenticated users are scoped to their own orders. Guest (anonymous)
     requests are only ever resolved against GUEST orders (user is NULL) and
-    require an unguessable secret — `checkout_token` (preferred) or
-    `receipt_number` (legacy). The order id is sequential and guessable, and
+    require the unguessable `checkout_token`. The order id is sequential and guessable, and
     the guest email leaks via the receipt email, so `order_id + guest_email`
     is NOT a sufficient authorization factor. Guest actions must never
     resolve to an authenticated user's order.
     """
+    try:
+        order_id = UUID(str(order_id))
+    except (ValueError, TypeError):
+        return None
     order_qs = Order.objects.all()
 
     if request.user.is_authenticated:
         return order_qs.filter(pk=order_id, user=request.user).first()
 
-    checkout_token = (request.data.get("checkout_token") or request.query_params.get("checkout_token") or "").strip()
-    if checkout_token:
-        return order_qs.filter(pk=order_id, checkout_token=checkout_token, user__isnull=True).first()
-
-    receipt_number = (request.data.get("receipt_number") or request.query_params.get("receipt_number") or "").strip()
-    if receipt_number:
-        return order_qs.filter(pk=order_id, receipt_number=receipt_number, user__isnull=True).first()
+    checkout_token = request.data.get("checkout_token") or request.query_params.get("checkout_token")
+    if isinstance(checkout_token, str) and checkout_token.strip():
+        return order_qs.filter(pk=order_id, checkout_token=checkout_token.strip(), user__isnull=True).first()
 
     return None
 
@@ -696,7 +697,13 @@ class PayPalCaptureView(APIView):
         order_id = request.data.get("order_id")
 
         if payment_id:
-            payment = Payment.objects.filter(pk=payment_id).first()
+            try:
+                payment_id = UUID(str(payment_id))
+            except (ValueError, TypeError):
+                return Response({"detail": "Payment not found"}, status=status.HTTP_404_NOT_FOUND)
+            candidate = Payment.objects.filter(pk=payment_id, payment_method="paypal").first()
+            if candidate and resolve_order_for_request(request, candidate.order_id):
+                payment = candidate
         elif order_id:
             order = resolve_order_for_request(request, order_id)
             if order:
@@ -730,82 +737,36 @@ class PayPalCallbackView(APIView):
     def get(self, request):
         paypal_order_id = request.query_params.get("token")
         order_id = request.query_params.get("order_id")
-        receipt = request.query_params.get("receipt") or ""
-        checkout_token = request.query_params.get("checkout_token") or ""
         frontend_url = os.getenv("FRONTEND_URL", "https://malaikanest.com").rstrip("/")
+        order = resolve_order_for_request(request, order_id)
+        if not order or not paypal_order_id:
+            return HttpResponseRedirect(f"{frontend_url}/track/")
 
-        logger.info(
-            "PayPal GET redirect received — paypal_order_id: %s, order_id: %s, receipt: %s",
-            paypal_order_id,
-            order_id,
-            receipt,
-        )
-
-        payment = None
-        if order_id:
-            order = resolve_order_for_request(request, order_id)
-            if order:
-                payment = Payment.objects.filter(order=order, payment_method="paypal").first()
-
-        if not payment and paypal_order_id:
-            payment = Payment.objects.filter(paypal_transaction_id=paypal_order_id).first()
-
-        if not payment and receipt:
-            payment = Payment.objects.filter(order__receipt_number=receipt, payment_method="paypal").first()
-
-        if payment and not receipt:
-            receipt = payment.order.receipt_number
-            checkout_token = payment.order.checkout_token
-
-        if payment and paypal_order_id and payment.status != "completed":
+        payment = Payment.objects.filter(order=order, payment_method="paypal").first()
+        if payment and payment.status != "completed":
             try:
                 PayPalService().capture_order(paypal_order_id, payment)
-                logger.info("PayPal redirect capture succeeded for Order #%s", receipt)
-            except Exception as exc:
-                logger.exception("PayPal redirect capture failed for Order #%s: %s", receipt, exc)
-
-        # Return the customer to the Django order status page (not a Next.js route).
-        success_url = f"{frontend_url}/orders/{receipt}/?token={checkout_token}"
-        return HttpResponseRedirect(success_url)
+            except Exception:
+                logger.warning("PayPal redirect capture needs review for payment %s", payment.pk)
+        url = f"{frontend_url}/orders/{order.receipt_number}/"
+        if order.user_id is None:
+            url += "?" + urlencode({"token": order.checkout_token})
+        return HttpResponseRedirect(url)
 
     def post(self, request):
         paypal_order_id = request.query_params.get("token") or request.data.get("paypal_order_id")
         order_id = request.data.get("order_id") or request.query_params.get("order_id")
-
-        logger.info(
-            "PayPal callback received — paypal_order_id: %s, order_id: %s",
-            paypal_order_id,
-            order_id,
-        )
-
-        if not paypal_order_id:
-            logger.warning("PayPal callback received with no paypal_order_id / token")
-            return Response({"detail": "ok"})
-
-        payment = None
-        if order_id:
-            order = resolve_order_for_request(request, order_id)
-            if order:
-                payment = Payment.objects.filter(order=order, payment_method="paypal").first()
-
+        order = resolve_order_for_request(request, order_id)
+        if not order or not paypal_order_id:
+            return Response({"detail": "Payment not found"}, status=status.HTTP_404_NOT_FOUND)
+        payment = Payment.objects.filter(order=order, payment_method="paypal").first()
         if not payment:
-            # Also try by paypal_transaction_id field if stored
-            payment = Payment.objects.filter(paypal_transaction_id=paypal_order_id).first()
-
-        if not payment:
-            logger.warning("PayPal callback: no matching payment found for paypal_order_id %s", paypal_order_id)
-            return Response({"detail": "ok"})
-
+            return Response({"detail": "Payment not found"}, status=status.HTTP_404_NOT_FOUND)
         try:
-            result = PayPalService().capture_order(paypal_order_id, payment)
-            logger.info("PayPal callback capture result for Payment #%s: %s", payment.id, result.get("status"))
-            return Response(result)
-        except Exception as exc:
-            logger.exception("PayPal callback capture failed: %s", exc)
-            return Response(
-                {"detail": "Capture failed"},
-                status=status.HTTP_502_BAD_GATEWAY,
-            )
+            return Response(PayPalService().capture_order(paypal_order_id, payment))
+        except Exception:
+            logger.warning("PayPal callback capture needs review for payment %s", payment.pk)
+            return Response({"detail": "Capture failed"}, status=status.HTTP_502_BAD_GATEWAY)
 
 
 @method_decorator(csrf_exempt, name="dispatch")
@@ -813,7 +774,7 @@ class CardCallbackView(APIView):
     permission_classes = [permissions.AllowAny]
 
     def post(self, request):
-        logger.info("Card callback received but card payments are not yet implemented: %s", request.data)
+        logger.info("Card callback received but card payments are not yet implemented.")
         return JsonResponse({"detail": "Card payments are not currently supported"}, status=501)
 
 
