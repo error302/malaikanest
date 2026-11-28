@@ -125,7 +125,28 @@ export interface MpesaPayments {
   transactions: MpesaTransaction[];
 }
 
+export interface ReceiptVerification {
+  verified: boolean;
+  detail?: string;
+  receipt_number?: string;
+  order_number?: string;
+  amount?: string;
+  issued?: string;
+  fingerprint?: string;
+  customer_name?: string;
+  customer_email?: string;
+  customer_phone?: string;
+  payment_method?: string;
+  provider_reference?: string;
+  order_status?: string;
+  collection_status?: string;
+}
+
 export const api = {
+  verifyReceipt: (code: string) => request<ReceiptVerification>(
+    "/orders/admin/receipts/verify/",
+    { method: "POST", body: JSON.stringify({ verification_code: code }) },
+  ),
   mpesaPayments: (state: PaymentState, page: number, signal: AbortSignal) =>
     request<MpesaPayments>(`/payments/admin/mpesa/?state=${state}&page=${page}`, { signal }),
   login: async (email: string, password: string) => {

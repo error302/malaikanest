@@ -3,6 +3,7 @@ from apps.accounts.authentication import CookieJWTAuthentication
 import csv
 import datetime
 import logging
+import re
 
 from django.db.models import Count, DecimalField, ExpressionWrapper, F, Sum, Value
 from django.db.models.functions import Coalesce, TruncMonth
@@ -18,11 +19,15 @@ from django.utils import timezone
 logger = logging.getLogger(__name__)
 
 from apps.accounts.models import User
+from apps.core.utils import get_client_ip
 from apps.orders.models import Cart, Invoice, Order, OrderItem
 from apps.payments.models import Payment
 from apps.products.models import Inventory, Product
 
-from .invoice import save_invoice_pdf
+from .invoice import has_completed_order_payment, save_invoice_pdf
+from .receipts import short_fingerprint, token_digest
+
+RECEIPT_CODE = re.compile(r"[A-Za-z0-9_-]{43}")
 
 
 class AdminAnalyticsView(APIView):
@@ -541,6 +546,76 @@ class AdminCartReminderView(APIView):
                 {"detail": "Reminder scheduling is not available on this environment."},
                 status=status.HTTP_501_NOT_IMPLEMENTED,
             )
+
+
+class AdminReceiptVerificationView(APIView):
+    """Staff-only receipt verification inside the Store Manager dashboard.
+
+    Receipt verification is deliberately NOT public: only an authenticated
+    staff member may resolve a receipt code to authoritative payment data.
+    """
+
+    authentication_classes = [CookieJWTAuthentication, SessionAuthentication]
+    permission_classes = [IsAdminUser]
+
+    def post(self, request):
+        from django.core.cache import cache
+
+        key = f"admin-receipt-verify:{request.user.pk}"
+        if cache.add(key, 1, timeout=60):
+            attempts = 1
+        else:
+            try:
+                attempts = cache.incr(key)
+            except ValueError:
+                cache.add(key, 1, timeout=60)
+                attempts = 1
+        if attempts > 30:
+            return Response({"detail": "Too many attempts. Try again shortly."}, status=429)
+
+        code = (request.data.get("verification_code") or "").strip()
+        if not RECEIPT_CODE.fullmatch(code):
+            return Response({"verified": False, "detail": "Invalid verification code."}, status=404)
+
+        invoice = Invoice.objects.defer("receipt_pdf").select_related("order").filter(
+            receipt_token_hash=token_digest(code),
+        ).first()
+        if invoice is None:
+            logger.info("ADMIN_RECEIPT_VERIFY outcome=not_found actor=%s ip=%s", request.user.pk, get_client_ip(request))
+            return Response({"verified": False, "detail": "Receipt not found."}, status=404)
+
+        order = invoice.order
+        refunded = order.status == Order.STATUS_REFUNDED
+        paid = has_completed_order_payment(order)
+        consistent = invoice.receipt_amount == order.total
+        logger.info(
+            "ADMIN_RECEIPT_VERIFY outcome=%s invoice=%s actor=%s ip=%s",
+            "refunded" if refunded else ("review" if not (paid and consistent) else "verified"),
+            invoice.invoice_number, request.user.pk, get_client_ip(request),
+        )
+        if refunded:
+            return Response({"verified": False, "detail": "This payment has been refunded.",
+                             "receipt_number": invoice.invoice_number})
+        if not paid or not consistent:
+            return Response({"verified": False, "detail": "This receipt requires review.",
+                             "receipt_number": invoice.invoice_number})
+
+        payment = order.payment if hasattr(order, "payment") else None
+        return Response({
+            "verified": True,
+            "receipt_number": invoice.invoice_number,
+            "order_number": order.receipt_number,
+            "amount": str(invoice.receipt_amount),
+            "issued": invoice.receipt_issued_at,
+            "fingerprint": short_fingerprint(invoice.receipt_fingerprint) if invoice.receipt_fingerprint else "",
+            "customer_name": order.customer_name,
+            "customer_email": order.customer_email,
+            "customer_phone": order.customer_phone,
+            "payment_method": order.get_payment_method_display(),
+            "provider_reference": order.mpesa_receipt_number or order.transaction_id or "",
+            "order_status": order.get_status_display(),
+            "collection_status": order.get_collection_status_display() if hasattr(order, "get_collection_status_display") else "",
+        })
 
 
 

@@ -102,7 +102,9 @@ test('account appears only in the bottom dock on mobile', async ({ browser }) =>
       await page.goto(base, { waitUntil: 'domcontentloaded' });
       const header = page.locator('.shop-header-account');
       expect(await header.isVisible(), `header account at ${width}px`).toBe(expectedHeaderVisible);
-      await expect(page.locator('.floating-bottom-dock a').filter({ hasText: 'Account' })).toBeVisible();
+      const dockAccount = page.locator('.floating-bottom-dock a').filter({ hasText: 'Account' });
+      // The dock itself is a mobile-only control.
+      expect(await dockAccount.isVisible(), `dock account at ${width}px`).toBe(width < 768);
     } finally {
       await context.close();
     }

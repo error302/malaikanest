@@ -1,11 +1,84 @@
-import { useEffect, useState } from "react";
-import { api, Analytics, ORDER_STATUS_LABELS, OrderStatus } from "./api";
+import { useCallback, useEffect, useState } from "react";
+import { api, Analytics, ORDER_STATUS_LABELS, OrderStatus, ReceiptVerification } from "./api";
 
 const money = new Intl.NumberFormat("en-KE", { style: "currency", currency: "KES" });
 const date = new Intl.DateTimeFormat("en-KE", { timeZone: "Africa/Nairobi", day: "numeric", month: "short" });
 const paymentMethods: Record<string, string> = {
   mpesa: "M-Pesa", paypal: "PayPal", pesapal: "Pesapal", card: "Card",
 };
+
+function ReceiptVerificationPanel() {
+  const [code, setCode] = useState("");
+  const [result, setResult] = useState<ReceiptVerification | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const verify = useCallback(async (value: string) => {
+    setBusy(true);
+    setError("");
+    setResult(null);
+    try {
+      setResult(await api.verifyReceipt(value));
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Verification failed. Please retry.");
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    // Receipt QR codes open this dashboard with the token in the URL fragment.
+    const match = window.location.hash.match(/^#verify\/([A-Za-z0-9_-]{43})$/);
+    if (match) {
+      setCode(match[1]);
+      void verify(match[1]);
+    }
+  }, [verify]);
+
+  return (
+    <section className="panel" id="receipt-verification" aria-labelledby="receipt-verify-title">
+      <div className="section-heading">
+        <h3 id="receipt-verify-title">Verify a receipt</h3>
+      </div>
+      <p>Check a receipt against the authoritative payment record. Verification is staff-only.</p>
+      <form className="verify-form" onSubmit={(event) => {
+        event.preventDefault();
+        void verify(code.trim());
+      }}>
+        <label htmlFor="receipt-verification-code">Verification code</label>
+        <input
+          id="receipt-verification-code"
+          value={code}
+          onChange={(event) => setCode(event.target.value)}
+          maxLength={43}
+          autoComplete="off"
+          required
+        />
+        <button type="submit" className="btn" disabled={busy || !code.trim()}>
+          {busy ? "Checking…" : "Verify receipt"}
+        </button>
+      </form>
+      {error && <div role="alert" className="error">{error}</div>}
+      {result && (
+        <div role="status" className="verification-result">
+          <p><strong>{result.verified ? "Verified payment" : result.detail || "Not verified"}</strong></p>
+          {result.verified && (
+            <dl>
+              <dt>Receipt</dt><dd>{result.receipt_number}</dd>
+              <dt>Order</dt><dd>{result.order_number}</dd>
+              <dt>Amount</dt><dd>{money.format(Number(result.amount))}</dd>
+              <dt>Issued</dt><dd>{result.issued ? new Date(result.issued).toLocaleString("en-KE", { timeZone: "Africa/Nairobi" }) : "—"}</dd>
+              <dt>Fingerprint</dt><dd>{result.fingerprint}</dd>
+              <dt>Customer</dt><dd>{[result.customer_name, result.customer_phone, result.customer_email].filter(Boolean).join(" · ")}</dd>
+              <dt>Payment</dt><dd>{result.payment_method} {result.provider_reference ? `· ${result.provider_reference}` : ""}</dd>
+              <dt>Order status</dt><dd>{result.order_status} {result.collection_status ? `· ${result.collection_status}` : ""}</dd>
+            </dl>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
 
 export function Dashboard() {
   const [data, setData] = useState<Analytics | null>(null);
@@ -43,6 +116,7 @@ export function Dashboard() {
         <nav aria-label="Common tasks" className="dashboard-actions">
           <a className="btn" href="#products/new">Add a product</a>
           <a className="btn ghost" href="#orders">Manage orders</a>
+          <a className="btn ghost" href="#receipt-verification">Verify a receipt</a>
           <a className="btn ghost" href="#settings">Change homepage photo</a>
         </nav>
       </div>
@@ -141,6 +215,7 @@ export function Dashboard() {
           </section>
         </div>
       )}
+      <ReceiptVerificationPanel />
     </>
   );
 }
