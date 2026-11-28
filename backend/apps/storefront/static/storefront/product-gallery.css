@@ -173,6 +173,13 @@
 .pdp-delivery p { margin: 6px 0; }
 .pdp-delivery a { color: var(--pdp-ink); text-decoration: underline; text-underline-offset: 3px; }
 .pdp-mobile-cart { display: none; }
+.nest-pdp-related { box-sizing: border-box; max-width: 1440px; margin-inline: auto; padding-inline: clamp(16px, 4vw, 56px); }
+.pdp-related-rail { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(145px, 44%); gap: 14px; overflow-x: auto; overscroll-behavior-inline: contain; scroll-snap-type: x proximity; padding-bottom: 12px; }
+.pdp-related-rail > * { min-width: 0; scroll-snap-align: start; }
+.pdp-related-rail:focus-visible { outline: 2px solid var(--pdp-accent); outline-offset: 3px; }
+@media (min-width: 768px) {
+  .pdp-related-rail { grid-auto-columns: minmax(180px, 23%); gap: 20px; }
+}
 @media (max-width: 767px) {
   .pdp-breadcrumb-current { display: none; }
   .pdp-mobile-cart:not([hidden]) { display: block; position: fixed; z-index: 39; left: 12px; right: 12px; bottom: calc(73px + env(safe-area-inset-bottom)); padding: 5px; border: 1px solid var(--pdp-rule); border-radius: 11px; background: #fff; box-shadow: 0 6px 26px #182a3520; }
