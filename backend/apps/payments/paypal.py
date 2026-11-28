@@ -130,7 +130,10 @@ class PayPalService:
 
         frontend_url = os.getenv("FRONTEND_URL", "https://malaikanest.com").rstrip("/")
         api_url = os.getenv("BACKEND_URL", "https://api.malaikanest.com").rstrip("/")
-        ret_url = return_url or f"{api_url}/api/v1/payments/paypal/callback/?order_id={order.id}&receipt={order.receipt_number}&checkout_token={order.checkout_token}"
+        # Never put the guest checkout secret in a URL: PayPal return URLs are
+        # visible in browser history, Referer headers and provider logs.
+        # Guest access is granted through the server-side session instead.
+        ret_url = return_url or f"{api_url}/api/v1/payments/paypal/callback/?order_id={order.id}&receipt={order.receipt_number}"
         can_url = cancel_url or f"{frontend_url}/checkout"
 
         payload = {
