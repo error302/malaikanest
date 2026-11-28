@@ -256,10 +256,10 @@ main :is([class~="border-[#EADBCE]"],[class~="border-[#8B6914]"]) { border-color
   .coast-empty { flex-wrap: wrap; }
   .coast-empty .coast-button { flex-shrink: 1; }
   .boutique-catalog-body { grid-template-columns: 1fr; gap: 14px; }
-  /* Products first, filters below — a shopper should not scroll past three
-     filter groups before seeing a single item. */
-  .boutique-catalog-body > .boutique-filter-panel { order: 2; }
-  .boutique-catalog-body > .boutique-catalog-results { order: 1; }
+  /* Sort and Filters both sit above the products; the panel is collapsed on
+     phones, so it does not push items off-screen. */
+  .boutique-catalog-body > .boutique-filter-panel { order: 1; }
+  .boutique-catalog-body > .boutique-catalog-results { order: 2; }
   /* The filter panel carries an inline `position: sticky; top: 100px` which made it
      float over the product grid once the layout stacks on mobile. */
   .boutique-catalog-body > .boutique-filter-panel { position: static !important; }
@@ -459,6 +459,15 @@ a.nest-home-product.is-soldout .nest-home-price,
 }
 .coast-age-nav:focus-visible { outline: 2px solid var(--shop-ink-dark); outline-offset: 2px; }
 .coast-age-nav:hover { border-color: var(--shop-ink); }
+/* In the main navigation this is a text link, not a button in a box. Keep the
+   pill treatment for the Sort trigger on the catalogue page. */
+.shop-header-nav .coast-age-nav {
+  border: 0;
+  background: transparent;
+  padding-inline: 6px;
+  color: var(--shop-ink-dark);
+}
+.shop-header-nav .coast-age-nav:hover { border-color: transparent; text-decoration: underline; text-underline-offset: 3px; }
 
 /* "Shop by age" opens as a compact menu instead of the native <select>, whose
    full-screen option list covered the whole page on Android. */
@@ -566,6 +575,23 @@ a.nest-home-product.is-soldout .nest-home-price,
   color: inherit;
 }
 .shop-header-account:hover { background: var(--shop-blue); }
+.account-initial {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 30px; height: 30px; border-radius: 999px;
+  background: var(--shop-ink-dark, #2C1810); color: #fff;
+  font: 700 13px/1 'Segoe UI', Arial, sans-serif; letter-spacing: .02em;
+}
+.dock-account-initial {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 24px; height: 24px; border-radius: 999px;
+  background: var(--shop-ink-dark, #2C1810); color: #fff;
+  font: 700 11px/1 'Segoe UI', Arial, sans-serif;
+}
+/* The bottom dock already provides Account on small screens; showing it in the
+   header too is repetitive and crowds the search/bag controls. */
+@media (max-width: 767px) {
+  .shop-header-account { display: none; }
+}
 
 /* ===== migrated from organic_theme.html (single-source) ===== */
 /* ── Baby Mori Organic Nursery Theme (Option 1 Design Tokens) ─────────── */

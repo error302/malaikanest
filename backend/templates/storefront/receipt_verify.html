@@ -7,7 +7,7 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Verify payment receipt · Malaika Nest</title>
   <link rel="icon" href="{% static 'nest-home/original-malaika-logo.webp' %}">
-  <link rel="stylesheet" href="{% static 'storefront/receipt-verify.css' %}">
+  <link rel="stylesheet" href="{% static 'storefront/receipt-verify.css' %}?v=2">
   <script src="{% static 'storefront/receipt-verify.js' %}" defer></script>
 </head>
 <body>
@@ -17,10 +17,17 @@
     {% if result %}
       <p role="status"><strong>{{ result }}</strong></p>
       {% if receipt_number %}
-        <p>{{ receipt_number }} · KES {{ amount|floatformat:"2g" }}</p>
+        <dl class="verified-receipt">
+          <dt>Receipt</dt><dd>{{ receipt_number }}</dd>
+          <dt>Amount paid</dt><dd>KES {{ amount|floatformat:"2g" }}</dd>
+          <dt>Issued</dt><dd>{{ issued|date:"d M Y, H:i" }} EAT</dd>
+          {% if fingerprint %}<dt>Fingerprint</dt><dd class="receipt-fingerprint">{{ fingerprint }}</dd>{% endif %}
+        </dl>
+        <p class="verification-note">Confirm the receipt number, amount and fingerprint match your document.
+          This page reads the authoritative payment record on malaikanest.com — a PDF or screenshot by itself
+          is not proof. Order collection requires separate authorization.</p>
       {% endif %}
     {% endif %}
-    <p>Verification confirms a payment record. Order collection requires separate authorization.</p>
     <form method="post" action="{% url 'storefront:receipt_verify' %}">
       {% csrf_token %}
       <label for="verification_code">Receipt verification code</label>

@@ -163,6 +163,29 @@ production sweep therefore verifies the pre-fix state. Deployment must follow th
 authorized workflow (`/.github/workflows/deploy.yml`) with a verified backup, the full
 test suite and post-deploy smoke checks.
 
+## 4b. Follow-up fixes from owner feedback — 29 November (local, not yet deployed)
+
+- **Mobile header accounts icon** hidden at ≤767 px; the bottom dock is the single
+  Account entry point. For signed-in customers the header (desktop) and dock
+  (mobile) now show the customer's **initial** instead of a generic person icon.
+- **Shop by age** in the main navigation is now a plain text control (no pill box);
+  the Sort trigger on the catalogue keeps its boundary.
+- **Catalogue filters** on mobile were ordered *after* the products while Sort stayed
+  above them. The filter panel is now above the results and collapsed by default,
+  so both controls sit together at the top of the shop.
+- **Receipts** were upgraded using current digital-receipt practice: unique serial,
+  8-character verification code, a 16-character fingerprint of canonical receipt
+  facts, a larger QR that opens only the authoritative verification URL, a clearer
+  paid/line-item/totals layout, and a verification page that displays the
+  authoritative fingerprint and issue time. `docs/RECEIPT_VERIFICATION.md` explains
+  how a customer scans/verifies and what scanning does **not** prove (collection,
+  refunds, tax invoices). No cryptographic signature or KRA eTIMS claim is made.
+
+Evidence: 8 targeted tests pass (receipt fingerprint, verification page, account
+initial, email branding); production browser inspection documented the filter-order
+defect before the fix. These changes are on the working branch and will be deployed
+with PR #291.
+
 ### Deployment update — 28 November 2026
 
 PR #290 merged to `main` as `04ff76dd`. The self-hosted VM ran the authorized

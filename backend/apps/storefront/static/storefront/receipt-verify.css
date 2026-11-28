@@ -7,3 +7,12 @@ form { display: grid; gap: .75rem; }
 input, button { box-sizing: border-box; font: inherit; padding: .65rem .8rem; border: 1px solid #65727a; border-radius: .5rem; width: 100%; }
 button { color: white; background: #182a35; cursor: pointer; }
 :focus-visible { outline: 3px solid #aa572f; outline-offset: 3px; }
+.verified-receipt {
+  display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+  gap: .4rem 1rem; margin: 1rem 0; padding: 1rem;
+  background: #f7f0e8; border-radius: .6rem; overflow-wrap: anywhere;
+}
+.verified-receipt dt { font-weight: 700; color: #5c3a21; }
+.verified-receipt dd { margin: 0; }
+.receipt-fingerprint { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: .9rem; }
+.verification-note { color: #5c6b72; font-size: .9rem; }

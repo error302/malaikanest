@@ -237,8 +237,8 @@
     ]
   }
   </script>
-  <link rel="preload" as="style" href="{% static 'nest-home/storefront-design.css' %}?v=coast27" onload="this.onload=null;this.rel='stylesheet'">
-  <noscript><link rel="stylesheet" href="{% static 'nest-home/storefront-design.css' %}?v=coast27"></noscript>
+  <link rel="preload" as="style" href="{% static 'nest-home/storefront-design.css' %}?v=coast29" onload="this.onload=null;this.rel='stylesheet'">
+  <noscript><link rel="stylesheet" href="{% static 'nest-home/storefront-design.css' %}?v=coast29"></noscript>
   <link rel="preload" as="image" href="{% static 'nest-home/coastal-campaign-mobile.webp' %}" fetchpriority="high" media="(max-width: 640px)">
   {% block extra_head %}{% endblock %}
 </head>
@@ -273,7 +273,11 @@
       <div class="shop-header-tools">
         <a class="shop-header-account" href="{% if user.is_authenticated %}{% url 'storefront:account' %}{% else %}{% url 'storefront:signin' %}{% endif %}"
            aria-label="{% if user.is_authenticated %}My account{% else %}Sign in{% endif %}">
+          {% if user.is_authenticated %}
+          <span class="account-initial" aria-hidden="true">{% firstof user.first_name|slice:":1"|upper user.email|slice:":1"|upper %}</span>
+          {% else %}
           <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7.5 9a7.5 7.5 0 0 1 15 0"/></svg>
+          {% endif %}
         </a>
         <a class="shop-header-saved" href="{% url 'storefront:wishlist' %}" aria-label="Saved items, {{ wishlist_count|default:'0' }} items">
           <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M12 20.5s-7.5-4.6-7.5-9.6A4.4 4.4 0 0 1 12 8.2a4.4 4.4 0 0 1 7.5 2.7c0 5-7.5 9.6-7.5 9.6Z"/></svg>
@@ -395,7 +399,11 @@
          class="dock-item {% if request.resolver_match.url_name == 'account' or request.resolver_match.url_name == 'signin' or request.resolver_match.url_name == 'signup' or request.resolver_match.url_name == 'forgot_password' %}active{% endif %}"
          aria-label="My account"
          {% if request.resolver_match.url_name == 'account' or request.resolver_match.url_name == 'signin' or request.resolver_match.url_name == 'signup' or request.resolver_match.url_name == 'forgot_password' %}aria-current="page"{% endif %}>
+        {% if request.user.is_authenticated %}
+        <span class="dock-account-initial" aria-hidden="true">{% firstof request.user.first_name|slice:":1"|upper request.user.email|slice:":1"|upper %}</span>
+        {% else %}
         <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2M12 11a4 4 0 100-8 4 4 0 000 8z"/></svg>
+        {% endif %}
         <span>Account</span>
       </a>
     </div>
