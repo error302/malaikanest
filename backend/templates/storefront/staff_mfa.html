@@ -1,0 +1,42 @@
+{% extends "storefront/base.html" %}
+{% block title %}Store Manager security · Malaika Nest{% endblock %}
+{% block content %}
+<section class="coast-page shop-frame coast-auth-page" aria-labelledby="staff-security-title">
+  <div class="coast-auth-panel">
+    <h1 id="staff-security-title">Store Manager security</h1>
+    {% if error %}<p role="alert" class="coast-auth-sub">{{ error }}</p>{% endif %}
+    {% if state == "verified" %}
+      <p class="coast-auth-sub">Your authenticator is confirmed for this session.</p>
+      <a class="coast-button coast-button-primary coast-auth-submit" href="{% url 'admin-dashboard' %}">Open Store Manager</a>
+    {% elif state == "contact" %}
+      <p class="coast-auth-sub">Ask the shop owner to help you enrol an authenticator for this staff account.</p>
+    {% elif state == "enroll" %}
+      <p class="coast-auth-sub">Use your authenticator app as a second step when you sign in. Enter your current Store Manager password to begin.</p>
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" value="start" name="action">
+        <p><label for="staff-password">Current password</label>
+          <input class="coast-input" type="password" id="staff-password" name="password" autocomplete="current-password" required></p>
+        <button class="coast-button coast-button-primary coast-auth-submit">Set up authenticator</button>
+      </form>
+    {% else %}
+      {% if state == "setup" %}
+        <p class="coast-auth-sub">Scan this setup code in your authenticator app. Keep it private, then enter the code the app displays.</p>
+        <img src="data:image/png;base64,{{ qr_image }}" width="184" height="184" alt="Authenticator setup QR code">
+      {% else %}
+        <p class="coast-auth-sub">Enter the current six-digit code from your authenticator app.</p>
+      {% endif %}
+      <form method="post">
+        {% csrf_token %}
+        <p><label for="staff-code">Authenticator code</label>
+          <input class="coast-input" type="text" id="staff-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required></p>
+        <button class="coast-button coast-button-primary coast-auth-submit">Confirm code</button>
+      </form>
+    {% endif %}
+    <form method="post" action="{% url 'storefront:signout' %}">
+      {% csrf_token %}
+      <button class="coast-button coast-button-outline coast-auth-submit">Sign out</button>
+    </form>
+  </div>
+</section>
+{% endblock %}
