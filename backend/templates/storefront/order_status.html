@@ -38,6 +38,7 @@
         <a href="{{ whatsapp_order_link }}" class="underline underline-offset-4 py-3" rel="noopener noreferrer">Contact the shop</a>
       </div>
     {% endif %}
+    {% if is_paid %}<a href="{% url 'storefront:order_receipt' order.receipt_number %}" class="coast-button mt-4">Download payment receipt</a>{% endif %}
     <a id="payment-retry" href="{% url 'storefront:checkout' %}" class="coast-button coast-button-mango mt-4" {% if not can_retry %}hidden{% endif %}>Return to checkout</a>
     <p id="payment-connection" class="mt-2 text-sm text-stone-700" role="status"></p>
 

@@ -222,7 +222,7 @@ class AdminUserViewSet(viewsets.ModelViewSet):
         return Response(self.get_serializer(user).data)
 
 
-class AdminOrderViewSet(viewsets.ModelViewSet):
+class AdminOrderViewSet(viewsets.ReadOnlyModelViewSet):
     authentication_classes = [CookieJWTAuthentication, SessionAuthentication]
     queryset = (
         Order.objects.all().select_related("user").prefetch_related("items__product")
@@ -242,47 +242,40 @@ class AdminOrderViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=["patch"])
     def update_status(self, request, pk=None):
-        order = self.get_object()
+        from django.contrib.admin.models import CHANGE, LogEntry
+        from apps.orders.invoice import has_completed_order_payment
+
+        order_id = self.get_object().pk
         new_status = request.data.get("status")
+        allowed = (Order.STATUS_PROCESSING, Order.STATUS_SHIPPED, Order.STATUS_DELIVERED, Order.STATUS_CANCELLED)
+        if new_status not in allowed:
+            return Response({"detail": "This status requires a verified payment or an authorized workflow."}, status=400)
 
-        if new_status not in [
-            Order.STATUS_PENDING,
-            Order.STATUS_PAID,
-            Order.STATUS_PROCESSING,
-            Order.STATUS_SHIPPED,
-            Order.STATUS_DELIVERED,
-            Order.STATUS_CANCELLED,
-        ]:
-            return Response(
-                {"detail": "Invalid status"}, status=status.HTTP_400_BAD_REQUEST
+        with transaction.atomic():
+            order = Order.objects.select_for_update().get(pk=order_id)
+            previous = order.status
+            if new_status == Order.STATUS_CANCELLED:
+                try:
+                    order = OrderService.cancel_order(order)
+                except ValueError as exc:
+                    return Response({"detail": str(exc)}, status=400)
+            else:
+                if not has_completed_order_payment(order):
+                    return Response({"detail": "Confirm the payment before changing fulfilment status."}, status=400)
+                ok, error = order.transition_to(new_status, save=True)
+                if not ok:
+                    return Response({"detail": error}, status=400)
+            LogEntry.objects.log_actions(
+                user_id=request.user.pk,
+                queryset=[order],
+                action_flag=CHANGE,
+                change_message=f"Order status changed from {previous} to {new_status}.",
+                single_object=True,
             )
 
-        old_status = order.status
-        if new_status == Order.STATUS_CANCELLED and old_status in {
-            Order.STATUS_PENDING, Order.STATUS_INITIATED, Order.STATUS_PAYMENT_FAILED,
-        }:
-            try:
-                order = OrderService.cancel_order(order)
-            except ValueError as exc:
-                return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
-            return Response(self.get_serializer(order).data)
-
-        # Use the state machine so the timestamp fields (paid_at, shipped_at,
-        # etc.) are set automatically. Direct assignment skips those fields
-        # and leaves the order in a half-updated state.
-        ok, err = order.transition_to(new_status, save=True)
-        if not ok:
-            return Response(
-                {"detail": f"Invalid transition: {err}"},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        try:
+        if new_status != Order.STATUS_CANCELLED:
             from apps.orders.tasks import handle_order_status_change
-            handle_order_status_change.delay(order.id, old_status, new_status)
-        except Exception as e:
-            import logging
-            logger = logging.getLogger(__name__)
-            logger.error(f"Failed to trigger status change tasks for order {order.id}: {e}")
+            from apps.payments.services import PaymentService
 
+            PaymentService.enqueue_task(handle_order_status_change, order.pk, previous, new_status)
         return Response(self.get_serializer(order).data)

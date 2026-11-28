@@ -898,9 +898,12 @@ class AdminOrderSerializer(serializers.ModelSerializer):
     def get_payment_status(self, obj):
         payment = getattr(obj, "payment", None)
         if payment:
+            if payment.status == "completed" and (
+                not obj.paid_at or not payment.completed_at
+                or payment.amount != obj.total or payment.payment_method != obj.payment_method
+            ):
+                return "review"
             return payment.status
-        if obj.status == "paid":
-            return "completed"
         if obj.status in {"payment_failed", "failed", "cancelled"}:
             return "failed"
         return "pending"

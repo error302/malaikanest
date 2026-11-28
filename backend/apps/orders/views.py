@@ -731,101 +731,16 @@ class OrderViewSet(viewsets.ReadOnlyModelViewSet):
 
     @action(detail=True, methods=["get"])
     def invoice(self, request, pk=None):
-        """
-        Get invoice for an order.
-        Returns the invoice PDF or generates one if not exists.
-
-        FIXED: Handles both local file storage and Cloudinary URLs.
-        """
-        from .invoice import generate_invoice_pdf
-        from django.http import HttpResponse, FileResponse
-        import requests
+        from .receipts import receipt_download
 
         order = self.get_object()
-        from .invoice import has_completed_order_payment
-        if not has_completed_order_payment(order):
-            return Response({"detail": "A paid receipt is not available until payment is confirmed."}, status=status.HTTP_403_FORBIDDEN)
-
-        try:
-            invoice = order.invoice
-        except Order.invoice.RelatedObjectDoesNotExist:
-            pdf_result, invoice_number = generate_invoice_pdf(order)
-            if pdf_result:
-                return HttpResponse(pdf_result, content_type="application/pdf")
-            else:
-                return Response(
-                    {"detail": "Failed to generate invoice"},
-                    status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                )
-
-        if invoice.pdf_file:
-            pdf_url = None
-            raw_url = None
-
-            if hasattr(invoice.pdf_file, "url"):
-                raw_url = invoice.pdf_file.url
-            elif isinstance(invoice.pdf_file, str):
-                raw_url = invoice.pdf_file
-
-            # Only fetch remote URLs; relative media paths fall through to local
-            # file serving below (and avoid SSRF / internal network access).
-            if raw_url and raw_url.startswith(("http://", "https://")):
-                pdf_url = raw_url
-
-            if pdf_url:
-                from urllib.parse import urlparse
-
-                parsed = urlparse(pdf_url)
-                allowed_hosts = getattr(
-                    settings,
-                    "INVOICE_URL_ALLOWED_HOSTS",
-                    ["res.cloudinary.com", "cloudinary.com"],
-                )
-                # SSRF guard: only fetch over HTTPS from an allow-listed host
-                # (Cloudinary). Never fetch arbitrary/admin-supplied URLs.
-                if parsed.scheme == "https" and parsed.hostname and parsed.hostname.lower() in allowed_hosts:
-                    try:
-                        remote_response = requests.get(pdf_url, timeout=30, allow_redirects=False)
-                        if remote_response.status_code == 200:
-                            pdf_content = remote_response.content
-                            invoice.download_count += 1
-                            invoice.save(update_fields=["download_count"])
-                            response = HttpResponse(pdf_content, content_type="application/pdf")
-                            response["Content-Disposition"] = (
-                                f'attachment; filename="invoice_{invoice.invoice_number}.pdf"'
-                            )
-                            return response
-                    except requests.RequestException as e:
-                        logger.error("Error fetching invoice from URL: %s", e)
-                        return Response(
-                            {"detail": "Failed to retrieve invoice"},
-                            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                        )
-
-            try:
-                invoice.download_count += 1
-                invoice.save(update_fields=["download_count"])
-
-                if hasattr(invoice.pdf_file, "open"):
-                    invoice.pdf_file.open("rb")
-                    return FileResponse(invoice.pdf_file, content_type="application/pdf")
-                else:
-                    pdf_path = invoice.pdf_file.path
-                    return FileResponse(open(pdf_path, "rb"), content_type="application/pdf")
-            except Exception as e:
-                logger.error("Error serving invoice file: %s", e)
-                return Response(
-                    {"detail": "Failed to retrieve invoice"},
-                    status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                )
-
-        pdf_result, invoice_number = generate_invoice_pdf(order, invoice.invoice_number)
-        if pdf_result:
-            response = HttpResponse(pdf_result, content_type="application/pdf")
-            response["Content-Disposition"] = f'attachment; filename="invoice_{invoice_number}.pdf"'
-            return response
-
-        return Response({"detail": "Invoice not available"}, status=status.HTTP_404_NOT_FOUND)
+        response = receipt_download(order)
+        if response is None:
+            return Response(
+                {"detail": "A paid receipt is not available for this order."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        return response
 
 
 class GuestOrderTrackView(viewsets.ViewSet):

@@ -19,11 +19,15 @@ class PaymentAdmin(admin.ModelAdmin):
         "created_at",
     )
     search_fields = ("mpesa_checkout_request_id", "mpesa_receipt_number", "order__receipt_number")
-    readonly_fields = (
-        "raw_callback_json", "mpesa_merchant_request_id", "mpesa_sent_amount", "mpesa_shortcode",
-        "mpesa_destination", "mpesa_next_query_at", "mpesa_query_attempts", "mpesa_query_lease_until",
-        "mpesa_issue", "mpesa_callback_summary", "mpesa_statement_verified_at",
-    )
+    def get_readonly_fields(self, request, obj=None):
+        return tuple(field.name for field in self.model._meta.fields if field.editable)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
     list_filter = ("status", "payment_method", "created_at")
     actions = ("queue_reconcile_selected", "queue_reconcile_stale")
 
@@ -84,4 +88,8 @@ class PaymentAuditLogAdmin(admin.ModelAdmin):
         return False
 
     def has_change_permission(self, request, obj=None):
+        return False
+
+
+    def has_delete_permission(self, request, obj=None):
         return False

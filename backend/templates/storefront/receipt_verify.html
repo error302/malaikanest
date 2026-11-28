@@ -1,0 +1,32 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Verify payment receipt · Malaika Nest</title>
+  <link rel="icon" href="{% static 'nest-home/original-malaika-logo.webp' %}">
+  <link rel="stylesheet" href="{% static 'storefront/receipt-verify.css' %}">
+  <script src="{% static 'storefront/receipt-verify.js' %}" defer></script>
+</head>
+<body>
+  <main>
+    <a href="{% url 'storefront:home' %}">Malaika Nest</a>
+    <h1>Verify a payment receipt</h1>
+    {% if result %}
+      <p role="status"><strong>{{ result }}</strong></p>
+      {% if receipt_number %}
+        <p>{{ receipt_number }} · KES {{ amount|floatformat:"2g" }}</p>
+      {% endif %}
+    {% endif %}
+    <p>Verification confirms a payment record. Order collection requires separate authorization.</p>
+    <form method="post" action="{% url 'storefront:receipt_verify' %}">
+      {% csrf_token %}
+      <label for="verification_code">Receipt verification code</label>
+      <input id="verification_code" name="verification_code" type="text" maxlength="43" autocomplete="off" required>
+      <button type="submit">Verify receipt</button>
+    </form>
+  </main>
+</body>
+</html>
