@@ -72,9 +72,10 @@ verification.
 | Checkout, guest access and PayPal capture | PR #280, VM a93b1c79. Live tracking and checkout loaded at 360, 768 and 1440 CSS pixels. Isolated PostgreSQL and declined-payment retry tests passed. | Live. Real payment authorization and capture still require an approved provider test. |
 | Private payment receipts and order administration | PR #281, VM cded6330. Synthetic private PDF and QR verification passed. Public verification page observed live. The staff order API rejects manual paid status and direct edits. | Live. Legacy Cloudinary URLs still require review and remediation. |
 | Manual pickup authorization | PR #282, VM bebb0fd9. Store Manager and guest order tested with a synthetic paid pickup. PostgreSQL verified that two concurrent uses of one code produce one successful collection. The live collection route denied anonymous access. | Live. Pickup location is Likoni. Newly defined prepare and release permissions must be assigned to authorized staff who need them. |
-| MFA and staff roles | Django OTP is installed. The current production Store Manager sign-in does not enforce MFA. | Staff enrolment, recovery and coverage of both web and API sessions remain open. |
-| Transactional communications | Order received, verified payment, definitive payment failure, processing, dispatch, delivery, pickup and welcome events use a durable delivery record. Email verification requires a confirmation click and consumes a link once. Isolated Django tests use a local mail backend. | Release candidate. SMTP acceptance and arrival in the customer's inbox are separate checks. Provider delivery, domain authentication, and bounce/complaint handling remain open. |
-| Customer, catalogue and operations audit | Earlier related-product fix and checkout widths verified. | Full route and device sweep, authorised physical tests, monitoring, dependency review, and a separate disaster-recovery restore drill remain open. |
+| MFA and staff roles | Local PostgreSQL tests cover password re-entry, one-time codes, session and staff JWT enforcement after enrolment. An isolated browser sign-in reached Store Manager only after a valid authenticator code. | Release candidate for staged enrolment. The production VM had two active staff accounts and zero confirmed devices before rollout. Staff must enrol on their own devices before enforcing MFA for everyone. |
+| Transactional communications | PR #283, VM f99ac4af. Registration verification, once-only welcome, order received, verified payment, definitive payment failure, processing, dispatch, delivery and pickup use a durable queue. Production SMTP authentication passed without sending a message. Live confirmation layout fit 360, 768 and 1440 CSS pixels. | Live. Delivery to an approved inbox, provider-confirmed DKIM and bounce or complaint handling remain open. Public DNS had one SPF record and DMARC in monitoring mode. |
+| Product image dependency | Pillow 13.0.0 and JPEG, PNG and WebP decoder restriction. The isolated Pillow run passed 29 tests and GitHub checks passed for PR #284. | Release candidate until the VM version and health are verified. The Next.js frontend manifests need their own dependency review. |
+| Customer, catalogue and operations audit | Earlier related-product fix and checkout widths verified. A complete isolated PostgreSQL restore matched counts for products, orders, email events and migrations. | Full route and device sweep, authorised physical tests, monitoring, and a restore of a production backup in an isolated recovery environment remain open. |
 
 Production deployment backups were written on the VM and passed a complete
 archive read and checksum verification. No live provider payment or customer
@@ -90,3 +91,15 @@ An explicit temporary SMTP rejection permits up to five attempts with backoff.
 A timeout, lost worker, or uncertain outcome goes to review. Resolve uncertain
 outcomes against provider-side records before initiating any resend. No
 historical orders are automatically queued by the migration.
+
+### Staff authenticator rollout
+
+The Store Manager Security page lets existing staff enter their password and
+enrol an authenticator. It records successful enrolment in the administrative
+audit log. Confirmed devices require a valid one-time code after staff sign-in
+for the dashboard, authenticated order views, and staff API access. The shared
+deployment leaves `STAFF_MFA_ENFORCE` off while existing staff enrol. After
+each active staff account enrols and verifies its recovery arrangements, enable
+that setting and verify the sign-in and recovery workflows. An unenrolled
+account cannot self-enrol under enforced mode. Provision it through the
+controlled staff recovery process.

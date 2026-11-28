@@ -6,6 +6,7 @@ from django.views.generic import RedirectView
 from django.conf import settings
 from django.conf.urls.static import static
 from apps.accounts.staff_access import StorePasswordResetConfirmView, StorePasswordResetView
+from apps.accounts.staff_mfa import StaffMfaView
 from apps.core.healthcheck import health_check, readiness_check
 from apps.storefront.admin_spa import AdminDashboardView
 from drf_spectacular.views import (
@@ -51,6 +52,7 @@ urlpatterns = [
     # redirected with ?next= land on a real route.
     path(f'{admin_prefix}/dashboard/', AdminDashboardView.as_view(), name='admin-dashboard-prefixed'),
     path('manage/dashboard/', AdminDashboardView.as_view(), name='admin-dashboard'),
+    path('manage/security/', StaffMfaView.as_view(), name='staff-mfa'),
 
     # Staff-only account setup and recovery.
     path(f'{admin_prefix}/password-reset/', StorePasswordResetView.as_view(), name='password_reset'),

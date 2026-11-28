@@ -7,6 +7,7 @@ from datetime import timedelta
 from django.utils import timezone
 from django.conf import settings
 from rest_framework.authentication import SessionAuthentication
+from rest_framework.exceptions import PermissionDenied
 from rest_framework_simplejwt.authentication import JWTAuthentication
 from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
 from rest_framework_simplejwt.settings import api_settings
@@ -102,6 +103,10 @@ class CookieJWTAuthentication(JWTAuthentication):
             return None
 
         user = self.get_user(validated_token)
+        from .staff_mfa import staff_mfa_needed
+
+        if staff_mfa_needed(request, user):
+            raise PermissionDenied("Confirm your staff authenticator to continue.")
         return user, validated_token
 
     def get_user(self, validated_token):
@@ -135,6 +140,10 @@ class JWTAuthenticationWithRotation(JWTAuthentication):
             return None
             
         user, validated_token = result
+        from .staff_mfa import staff_mfa_needed
+
+        if staff_mfa_needed(request, user):
+            raise PermissionDenied("Confirm your staff authenticator to continue.")
         
         # Check if token is about to expire (within 5 minutes)
         if self._token_is_expiring_soon(validated_token):
