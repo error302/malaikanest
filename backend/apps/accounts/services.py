@@ -1,7 +1,11 @@
 from django.conf import settings
+from django.db import transaction
+from django.utils.crypto import constant_time_compare, salted_hmac
 from django.utils import timezone
 from django.utils.crypto import get_random_string
 import logging
+import re
+import secrets
 from urllib.parse import urlencode
 
 from rest_framework import serializers as drf_serializers
@@ -56,29 +60,6 @@ def _build_frontend_url(path, **params):
 
 class AuthService:
     @staticmethod
-    def _enqueue_verification_email(email, token, first_name):
-        """Dispatch the verification email via Celery, falling back to synchronous."""
-        verify_url = _build_frontend_url("verify-email/", token=token, email=email)
-
-        try:
-            from .tasks import send_verification_email_task
-            send_verification_email_task.delay(email, verify_url, first_name)
-            return True
-        except Exception as exc:
-            logger.warning(
-                "Celery unavailable for verification email, sending synchronously: %s", exc
-            )
-            from apps.core.email_service import EmailService
-            ok, _ = EmailService.send_verification(email, verify_url, first_name)
-            return ok
-
-    @staticmethod
-    def send_verification_email(user, token):
-        return AuthService._enqueue_verification_email(
-            user.email, token, getattr(user, "first_name", "")
-        )
-
-    @staticmethod
     def register_user(data, ip, user_agent):
         serializer = RegisterSerializer(data=data)
 
@@ -111,59 +92,77 @@ class AuthService:
 
         user = serializer.save(is_active=True)
 
-        token = get_random_string(64)
-        user.verification_token = token
-        user.verification_token_expires = timezone.now() + timezone.timedelta(hours=24)
-        user.save()
-
-        email_sent = AuthService.send_verification_email(user, token)
+        email_sent = AuthService.start_email_verification(user)
 
         log_auth_event("register_success", email=user.email, ip=ip, user_agent=user_agent, email_sent=email_sent)
 
         return user, email_sent
 
     @staticmethod
+    def email_verification_token(user):
+        # The generation stored on the user is not a credential. The signature
+        # also requires the application secret and is tied to this email.
+        payload = f"{user.pk}:{user.email}:{user.verification_token}"
+        signature = salted_hmac("malaika.email-verification", payload, algorithm="sha256").hexdigest()
+        return f"{user.verification_token}.{signature}"
+
+    @staticmethod
+    def start_email_verification(user):
+        from apps.core.transactional_email import queue
+
+        with transaction.atomic():
+            current = User.objects.select_for_update().get(pk=user.pk)
+            if current.is_email_verified or not current.is_active:
+                return False
+            now = timezone.now()
+            expires_at = current.verification_token_expires
+            if expires_at and expires_at > now + timezone.timedelta(hours=23, minutes=58):
+                return True
+            generation = "v2." + secrets.token_urlsafe(18)
+            current.verification_token = generation
+            current.verification_token_expires = now + timezone.timedelta(hours=24)
+            current.save(update_fields=["verification_token", "verification_token_expires"])
+            queue("verification", current.pk, generation=generation)
+        return True
+
+    @staticmethod
     def verify_email(token):
-        if not token:
-            raise ValueError("Token is required")
+        from apps.core.transactional_email import queue
 
-        try:
-            user = User.objects.get(verification_token=token)
-
-            if user.is_email_verified:
-                raise ValueError("Email already verified")
-
-            expires_at = _ensure_aware(user.verification_token_expires)
-            if expires_at and expires_at < timezone.now():
-                raise ValueError("Verification link has expired. Please request a new one.")
-
-            user.is_active = True
+        invalid = "This verification link is invalid or expired. Request a new one from your account."
+        if not isinstance(token, str) or len(token) > 92:
+            raise ValueError(invalid)
+        signed = re.fullmatch(r"(v2\.[A-Za-z0-9_-]{24})\.[a-f0-9]{64}", token)
+        legacy = re.fullmatch(r"[A-Za-z0-9]{64}", token)
+        if not signed and not legacy:
+            raise ValueError(invalid)
+        with transaction.atomic():
+            eligible = User.objects.select_for_update().filter(
+                verification_token_expires__gt=timezone.now(),
+                is_active=True, is_email_verified=False,
+            )
+            if signed:
+                user = eligible.filter(verification_token=signed[1]).first()
+                if not user or not constant_time_compare(AuthService.email_verification_token(user), token):
+                    raise ValueError(invalid)
+            else:
+                user = eligible.filter(verification_token=token).first()
+                if not user:
+                    raise ValueError(invalid)
             user.is_email_verified = True
             user.verification_token = None
             user.verification_token_expires = None
-            user.save()
-
-            return True
-        except User.DoesNotExist:
-            raise ValueError("Invalid token")
+            user.save(update_fields=["is_email_verified", "verification_token", "verification_token_expires"])
+            queue("welcome", user.pk)
+        return True
 
     @staticmethod
     def resend_verification_email(email):
-        if not email:
+        if not isinstance(email, str) or not email.strip():
             raise ValueError("Email is required")
-
-        try:
-            user = User.objects.get(email=email)
-            if not user.is_email_verified:
-                token = get_random_string(64)
-                user.verification_token = token
-                user.verification_token_expires = timezone.now() + timezone.timedelta(hours=24)
-                user.save()
-
-                AuthService.send_verification_email(user, token)
-        except User.DoesNotExist:
-            pass
-
+        user = User.objects.filter(email__iexact=email.strip(), is_active=True, is_email_verified=False).first()
+        if user:
+            AuthService.start_email_verification(user)
         return True
 
     @staticmethod

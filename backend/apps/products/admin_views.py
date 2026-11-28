@@ -277,9 +277,13 @@ class AdminOrderViewSet(viewsets.ReadOnlyModelViewSet):
                 single_object=True,
             )
 
-        if new_status != Order.STATUS_CANCELLED:
-            from apps.orders.tasks import handle_order_status_change
-            from apps.payments.services import PaymentService
+            notification = {
+                Order.STATUS_PROCESSING: "order_processing",
+                Order.STATUS_SHIPPED: "order_shipped",
+                Order.STATUS_DELIVERED: "order_delivered",
+            }.get(new_status)
+            if notification:
+                from apps.core.transactional_email import queue
 
-            PaymentService.enqueue_task(handle_order_status_change, order.pk, previous, new_status)
+                queue(notification, order.pk)
         return Response(self.get_serializer(order).data)

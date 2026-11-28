@@ -55,6 +55,7 @@ urlpatterns = [
     path("account/forgot/", storefront_auth.ForgotPasswordView.as_view(), name="forgot_password"),
     path("account/reset/", storefront_auth.ResetPasswordView.as_view(), name="reset_password"),
     path("verify-email/", storefront_auth.VerifyEmailView.as_view(), name="verify_email"),
+    path("account/resend-verification/", storefront_auth.ResendStorefrontVerificationView.as_view(), name="resend_verification"),
 
     # Checkout & Payment
     path("checkout/", views_checkout.CheckoutView.as_view(), name="checkout"),
