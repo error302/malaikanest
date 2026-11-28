@@ -67,7 +67,7 @@ A full-featured e-commerce platform for baby and children's clothing in Kenya, b
 ### Checkout & Orders
 - Guest checkout supported
 - Order status machine: `pending → paid → processing → shipped → delivered`
-- Payment methods: **M-Pesa STK** (with real-time polling), **Pesapal**, **Card**, **Cash on Delivery**
+- Payment methods: **M-Pesa STK** (with real-time polling) and **PayPal**
 - Delivery zones: Mombasa (same-day, free pickup), Nairobi (1-2 days), Upcountry (2-3 days)
 - Coupons: flat and percentage-based
 - Gift orders with message support
@@ -94,7 +94,7 @@ malaikanest/
 │   │   ├── ai/           # Ollama integration, embeddings, chatbot
 │   │   ├── core/        # Health checks, cache, utils
 │   │   ├── orders/       # Cart, orders, coupons, delivery zones
-│   │   ├── payments/     # M-Pesa, Pesapal, card payments
+│   │   ├── payments/     # M-Pesa and PayPal payments
 │   │   ├── products/     # Catalog, categories, brands, variants
 │   │   └── users/        # User model extensions
 │   ├── config/           # Django settings, ASGI, Celery
@@ -219,7 +219,6 @@ All endpoints are prefixed with `/api/v1/`.
 |--------|----------|-------------|
 | POST | `/payments/mpesa/initiate/` | Initiate M-Pesa STK push |
 | GET | `/payments/verify/{checkout_request_id}/` | Poll M-Pesa payment status |
-| POST | `/payments/pesapal/initiate/` | Initiate Pesapal payment |
 | GET | `/payments/{id}/status/` | Get payment status by ID |
 
 ## Environment Variables
@@ -236,9 +235,6 @@ MPESA_CONSUMER_KEY=...
 MPESA_CONSUMER_SECRET=...
 MPESA_SHORTCODE=...
 MPESA_PASSKEY=...
-PESAPAL_CONSUMER_KEY=...
-PESAPAL_CONSUMER_SECRET=...
-PESAPAL_IPN_URL=...
 ```
 
 ### Frontend (.env.local)

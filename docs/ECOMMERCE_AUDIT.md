@@ -131,7 +131,6 @@ carrying into checkout. These checks used a local store and a test coupon.
 | Product media | Obtain genuine photos for the pink blanket and the remaining requested angles. Confirm blanket dimensions. Verify the Store Manager upload and publish flow with the production media provider. |
 | Storefront quality | Complete the physical Android and iOS/Safari checks, full keyboard and accessibility sweep, SEO verification, and measured Lighthouse and Core Web Vitals baseline. |
 | Operations and security | Restore a production backup in an isolated recovery environment. Complete monitoring and alert tests, incident-response rehearsal, legacy media inventory and follow-up on remaining dependency findings. |
-
 ### Independent verification pass — 28 November
 
 `docs/QA_REPORT.md` records a separate audit of the committed work: 240 production

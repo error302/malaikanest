@@ -146,12 +146,6 @@ def validate_production_env(env):
             "paid without any real M-Pesa transaction."
         )
 
-    if to_bool(env.get("PESAPAL_MOCK_MODE", "")):
-        errors.append(
-            "PESAPAL_MOCK_MODE must be disabled in production: mock mode marks orders "
-            "paid without any real Pesapal transaction."
-        )
-
     # Trivial DB password that ships as docker-compose default — warn, don't block
     # (DB is not exposed outside docker network; rotate when convenient)
     db_pwd = env.get("POSTGRES_PASSWORD", "") or env.get("DB_PASSWORD", "")
