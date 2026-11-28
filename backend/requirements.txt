@@ -9,7 +9,7 @@ python-dotenv==1.2.2
 django-cors-headers==4.6.0
 requests==2.33.0
 pytz==2024.2
-Pillow==12.3.0
+Pillow==13.0.0
 cloudinary==1.44.1
 django-cloudinary-storage==0.3.0
 redis==5.2.1
