@@ -9,6 +9,7 @@ from django.utils import timezone
 from django.views import View
 
 from apps.orders.models import Cart, CartItem, Coupon, get_delivery_fee_for_region
+from apps.orders.services import OrderService
 from apps.products.models import Inventory, Product, ProductVariant, VariantInventory
 
 logger = logging.getLogger(__name__)
@@ -33,19 +34,36 @@ def get_or_create_cart(request) -> Cart:
     """
     if request.user.is_authenticated:
         cart, _ = Cart.objects.get_or_create(user=request.user)
-        session_key = request.session.session_key
+        previous_key = request.session.get("guest_cart_session_key")
+        session_key = previous_key or request.session.session_key
         if session_key:
-            guest_cart = Cart.objects.filter(session_key=session_key, user__isnull=True).exclude(pk=cart.pk).first()
-            if guest_cart:
-                for item in guest_cart.items.all():
-                    existing = cart.items.filter(product=item.product, variant=item.variant).first()
-                    if existing:
-                        existing.quantity += item.quantity
-                        existing.save()
-                    else:
-                        item.cart = cart
-                        item.save()
-                guest_cart.delete()
+            with transaction.atomic():
+                guest_cart = Cart.objects.filter(session_key=session_key, user__isnull=True).first()
+                if guest_cart:
+                    locked = {row.pk: row for row in Cart.objects.select_for_update().filter(
+                        pk__in=(cart.pk, guest_cart.pk)
+                    ).order_by("pk")}
+                    guest_cart = locked.get(guest_cart.pk)
+                    if guest_cart and OrderService.active_checkout(guest_cart):
+                        # Keep the signed-in browser on its original bag while
+                        # the order can still consume quantities from it.
+                        return guest_cart
+                    if guest_cart and OrderService.active_checkout(cart):
+                        return cart
+                    if guest_cart:
+                        for item in guest_cart.items.select_for_update():
+                            existing = cart.items.select_for_update().filter(
+                                product_id=item.product_id, variant_id=item.variant_id
+                            ).first()
+                            if existing:
+                                existing.quantity += item.quantity
+                                existing.save(update_fields=["quantity", "updated_at"])
+                            else:
+                                item.cart = cart
+                                item.save(update_fields=["cart", "updated_at"])
+                        guest_cart.delete()
+                if previous_key:
+                    request.session.pop("guest_cart_session_key", None)
         return cart
 
     session_key = request.session.session_key
@@ -119,7 +137,9 @@ class AddToCartView(View):
             messages.error(request, "Invalid quantity.")
             return redirect(redirect_url)
 
+        cart = get_or_create_cart(request)
         with transaction.atomic():
+            cart = Cart.objects.select_for_update().get(pk=cart.pk)
             # Validate product exists, is active and published
             product = Product.objects.select_for_update().filter(
                 pk=product_id, is_active=True, status=PUBLIC_STATUS
@@ -152,9 +172,6 @@ class AddToCartView(View):
                 )
                 available_stock = inv.available()
                 unit_price = product.price
-
-            cart = get_or_create_cart(request)
-            cart = Cart.objects.select_for_update().get(pk=cart.pk)
 
             # Find existing CartItem if any
             if variant:

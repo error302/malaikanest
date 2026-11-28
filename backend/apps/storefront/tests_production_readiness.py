@@ -16,7 +16,7 @@ from apps.core.tasks import _dispatch_outbox_event
 from apps.core.utils import is_safe_external_url
 from apps.orders.models import Cart, CartItem, Order
 from apps.orders.services import OrderService
-from apps.payments.models import Payment
+from apps.payments.models import Payment, PaymentAuditLog
 from apps.payments.paypal import PayPalService
 from apps.products.models import Category, Inventory, Product, ProductVariant, VariantInventory
 
@@ -67,6 +67,11 @@ class ProductionReadinessHardeningTests(TestCase):
             amount=Decimal("1500.00"),
             payment_method="paypal",
             status="initiated",
+            paypal_transaction_id="PAYPAL-TX-999",
+        )
+        PaymentAuditLog.objects.create(
+            payment=self.payment, source="paypal", event_type="stk_initiated",
+            payload={"paypal_order_id": "PAYPAL-TX-999", "amount_usd": "11.54", "mode": PayPalService().mode},
         )
 
     # -------------------------------------------------------------------------
@@ -94,10 +99,11 @@ class ProductionReadinessHardeningTests(TestCase):
             ok=True,
             json=lambda: {
                 "status": "COMPLETED",
+                "id": "PAYPAL-TX-999",
                 "purchase_units": [
                     {
                         "custom_id": f"MALAIKA_{self.order.id}",
-                        "payments": {"captures": [{"id": "CAPTURE-12345"}]},
+                        "payments": {"captures": [{"id": "CAPTURE-12345", "status": "COMPLETED", "amount": {"value": "11.54", "currency_code": "USD"}}]},
                     }
                 ],
             },
@@ -105,7 +111,7 @@ class ProductionReadinessHardeningTests(TestCase):
 
         with patch("requests.post", return_value=mock_capture_resp), \
              patch.object(PayPalService, "get_access_token", return_value="mock_token"):
-            resp = self.client.get(f"{return_url}?receipt={self.order.receipt_number}&token=CAPTURE-12345")
+            resp = self.client.get(f"{return_url}?receipt={self.order.receipt_number}&token=PAYPAL-TX-999")
             self.assertEqual(resp.status_code, 302)
             # URL must NOT have the checkout_token query parameter
             self.assertNotIn("?token=", resp.url)
@@ -119,10 +125,11 @@ class ProductionReadinessHardeningTests(TestCase):
             ok=True,
             json=lambda: {
                 "status": "COMPLETED",
+                "id": "PAYPAL-TX-999",
                 "purchase_units": [
                     {
                         "custom_id": f"MALAIKA_{self.order.id}",
-                        "payments": {"captures": [{"id": "PAYPAL-TX-999"}]},
+                        "payments": {"captures": [{"id": "CAPTURE-12345", "status": "COMPLETED", "amount": {"value": "11.54", "currency_code": "USD"}}]},
                     }
                 ],
             },
@@ -143,16 +150,50 @@ class ProductionReadinessHardeningTests(TestCase):
         self.assertIsNotNone(event)
         self.assertEqual(event.aggregate_type, "order")
 
+    def test_paypal_does_not_mark_wrong_capture_amount_paid(self):
+        updated_capture = {
+            "id": "CAPTURE-12345",
+            "status": "COMPLETED",
+            "amount": {"value": "11.53", "currency_code": "USD"},
+        }
+        response = {
+            "id": self.payment.paypal_transaction_id, "status": "COMPLETED",
+            "purchase_units": [{
+                "custom_id": f"MALAIKA_{self.order.pk}",
+                "payments": {"captures": [updated_capture]},
+            }],
+        }
+        service = PayPalService()
+        with patch.object(service, "get_access_token", return_value="mock_token"), patch(
+            "apps.payments.paypal.requests.post", return_value=MagicMock(ok=True, json=lambda: response)
+        ):
+            with self.assertRaises(ValueError):
+                service.capture_order(self.payment.paypal_transaction_id, self.payment)
+        self.order.refresh_from_db()
+        self.payment.refresh_from_db()
+        self.assertEqual(self.order.status, Order.STATUS_PENDING)
+        self.assertEqual(self.payment.status, "initiated")
+
+    def test_paypal_capture_requires_guest_credential_or_owner(self):
+        with patch.object(PayPalService, "capture_order") as capture:
+            response = self.client.post(reverse("paypal_capture"), {
+                "payment_id": str(self.payment.pk),
+                "paypal_order_id": self.payment.paypal_transaction_id,
+            })
+        self.assertEqual(response.status_code, 404)
+        capture.assert_not_called()
+
     def test_g02_paypal_mismatched_custom_id_is_rejected(self):
         """A capture response belonging to another store order must be rejected."""
         mock_resp = MagicMock(
             ok=True,
             json=lambda: {
                 "status": "COMPLETED",
+                "id": "PAYPAL-TX-999",
                 "purchase_units": [
                     {
                         "custom_id": "MALAIKA_999999",  # mismatched order id
-                        "payments": {"captures": [{"id": "PAYPAL-TX-999"}]},
+                        "payments": {"captures": [{"id": "CAPTURE-12345", "status": "COMPLETED", "amount": {"value": "11.54", "currency_code": "USD"}}]},
                     }
                 ],
             },

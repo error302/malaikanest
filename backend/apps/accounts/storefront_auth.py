@@ -179,7 +179,11 @@ class SignInView(auth_views.LoginView):
     def form_valid(self, form):
         # Successful sign-in clears the throttle for this identity.
         cache.delete(_throttle_key(form.cleaned_data.get("username", ""), _client_ip(self.request)))
-        return super().form_valid(form)
+        guest_key = self.request.session.session_key
+        response = super().form_valid(form)
+        if guest_key:
+            self.request.session["guest_cart_session_key"] = guest_key
+        return response
 
     def form_invalid(self, form):
         # Count only genuine credential failures (not lockout re-renders),
@@ -232,7 +236,10 @@ class SignUpView(View):
             )
 
         user = form.create_user()
+        guest_key = request.session.session_key
         auth_login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+        if guest_key:
+            request.session["guest_cart_session_key"] = guest_key
         logger.info("New storefront customer registered: user_id=%s", user.pk)
         return redirect("storefront:account")
 

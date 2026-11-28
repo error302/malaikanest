@@ -1,5 +1,4 @@
 import logging
-import re
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Optional
 from urllib.parse import urlencode
@@ -11,11 +10,12 @@ from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.crypto import constant_time_compare
 from django.views import View
 from django.utils.cache import add_never_cache_headers
 
 from apps.orders.models import Order, get_delivery_fee_for_region
-from apps.orders.services import OrderService
+from apps.orders.services import CheckoutInProgress, OrderService
 from apps.payments.models import Payment
 from apps.payments.services import PaymentService, StkInitiationUncertain, normalize_phone
 from .views_cart import get_free_shipping_threshold, get_or_create_cart
@@ -32,36 +32,21 @@ def authorize_order_access(request, order: Order) -> bool:
     2. Staff user: request.user.is_staff.
     3. Guest secret: request.GET.get('token') == order.checkout_token.
     4. Session token cache.
-    5. Contact verification: phone number or email matches the order.
     """
-    if request.user.is_authenticated:
-        if request.user.is_staff or order.user == request.user:
-            return True
+    if request.user.is_authenticated and (request.user.is_staff or order.user_id == request.user.pk):
+        return True
+    if order.user_id is not None:
+        return False
 
     # 1. URL or payload token
     token = (request.GET.get("token") or request.POST.get("token") or "").strip()
-    if token and token == order.checkout_token:
+    if token and constant_time_compare(token, order.checkout_token):
         request.session[f"order_token_{order.receipt_number}"] = order.checkout_token
         return True
 
     # 2. Browser session cache
     if request.session.get(f"order_token_{order.receipt_number}") == order.checkout_token:
         return True
-
-    # 3. Direct phone or email verification
-    verify = (request.GET.get("verify") or request.POST.get("verify") or "").strip().lower()
-    if verify:
-        phone_digits = re.sub(r"[^\d]", "", verify)
-        order_phone = re.sub(r"[^\d]", "", (order.shipping_phone or getattr(order, "guest_phone", "") or ""))
-        guest_email = (getattr(order, "guest_email", "") or "").lower()
-        user_email = (getattr(order.user, "email", "") or "").lower() if order.user else ""
-
-        if verify in (guest_email, user_email):
-            request.session[f"order_token_{order.receipt_number}"] = order.checkout_token
-            return True
-        if phone_digits and len(phone_digits) >= 9 and phone_digits[-9:] in order_phone:
-            request.session[f"order_token_{order.receipt_number}"] = order.checkout_token
-            return True
 
     return False
 
@@ -254,7 +239,14 @@ class CheckoutView(View):
                 payment_method=payment_method,
             )
             request.session[f"order_token_{order.receipt_number}"] = order.checkout_token
+            request.session["checkout_form"] = form_values
+            request.session["checkout_form_order_id"] = str(order.pk)
 
+        except CheckoutInProgress as exc:
+            if authorize_order_access(request, exc.order):
+                messages.info(request, str(exc))
+                return redirect("storefront:order_status", receipt_number=exc.order.receipt_number)
+            return fail("order", str(exc))
         except ValueError as exc:
             logger.warning("Checkout failed for cart #%s: %s", cart.id, str(exc))
             request.session["checkout_form"] = form_values
@@ -284,7 +276,12 @@ class CheckoutView(View):
             except StkInitiationUncertain:
                 return redirect(status_url)
             except ValueError:
-                messages.info(request, "The M-Pesa prompt could not be started. If you were charged, contact the shop before paying again.")
+                try:
+                    OrderService.cancel_order(order)
+                except ValueError:
+                    messages.info(request, "Check the status of this order before trying to pay again.")
+                else:
+                    messages.info(request, "The M-Pesa prompt could not be started. Your items are still in your bag.")
             return redirect(status_url)
 
         if paypal:
@@ -342,7 +339,7 @@ class PayPalReturnView(View):
         # G01 Security Check: Caller must be the authenticated owner or hold the session token
         session_token = request.session.get(f"order_token_{order.receipt_number}")
         is_owner = (request.user.is_authenticated and order.user == request.user)
-        is_session_auth = bool(session_token and session_token == order.checkout_token)
+        is_session_auth = bool(order.user_id is None and session_token and session_token == order.checkout_token)
 
         if not (is_owner or is_session_auth):
             logger.warning(
@@ -411,15 +408,25 @@ class OrderStatusView(View):
                 {"order": order, "receipt_number": receipt_number},
             )
 
+        if request.GET.get("token"):
+            response = redirect("storefront:order_status", receipt_number=order.receipt_number)
+            response["Referrer-Policy"] = "no-referrer"
+            add_never_cache_headers(response)
+            return response
+
         payment = Payment.objects.filter(order=order).order_by("-created_at").first()
 
         state = customer_payment_state(order, payment)
+        if state == "confirmed" and request.session.get("checkout_form_order_id") == str(order.pk):
+            request.session.pop("checkout_form", None)
+            request.session.pop("checkout_form_order_id", None)
 
         context = {
             "order": order,
             "items": order.items.all(),
             "payment": payment,
             "payment_state": state,
+            "can_retry": order.status == Order.STATUS_CANCELLED and order.inventory_restored and not order.paid_at,
             "is_paid": state == "confirmed",
             "show_till_instructions": state == "manual",
             "till_number": BUY_GOODS_TILL_NUMBER,
@@ -446,7 +453,7 @@ class OrderStatusView(View):
             {
                 "order": order,
                 "receipt_number": receipt_number,
-                "verify_error": "The phone number or email entered did not match this order. Please check the details and try again.",
+                "verify_error": "This order could not be verified. Use the secure link in your order email or sign in to your account.",
             },
             status=403,
         )
@@ -454,8 +461,7 @@ class OrderStatusView(View):
 
 class OrderLookupView(View):
     """
-    Public order tracking lookup. Customers can enter their receipt number
-    and phone/email to look up an order from mobile or desktop.
+    Order lookup for account owners and holders of the secret checkout token.
     Includes rate-limiting (throttling) and uniform error responses to prevent enumeration.
     """
     def get(self, request):
@@ -477,28 +483,19 @@ class OrderLookupView(View):
         order_ref = request.POST.get("order_ref", "").strip().upper()
         contact = request.POST.get("contact", "").strip()
 
-        if not order_ref or not contact:
-            messages.error(request, "Please enter both your Order / Receipt number and your phone or email.")
-            return render(request, "storefront/order_lookup.html", {"order_ref": order_ref, "contact": contact})
+        if not order_ref or (not contact and not request.user.is_authenticated):
+            messages.error(request, "Please enter your order number and secure order access code.")
+            return render(request, "storefront/order_lookup.html", {"order_ref": order_ref})
 
         if order_ref.isdigit():
             order = Order.objects.filter(pk=int(order_ref)).first()
         else:
             order = Order.objects.filter(receipt_number__iexact=order_ref).first()
 
-        is_match = False
-        if order:
-            phone_digits = re.sub(r"[^\d]", "", contact)
-            order_phone = re.sub(r"[^\d]", "", (order.shipping_phone or getattr(order, "guest_phone", "") or ""))
-            guest_email = (getattr(order, "guest_email", "") or "").lower()
-            user_email = (getattr(order.user, "email", "") or "").lower() if order.user else ""
-
-            if contact.lower() in (guest_email, user_email):
-                is_match = True
-            elif phone_digits and len(phone_digits) >= 9 and phone_digits[-9:] in order_phone:
-                is_match = True
-            elif request.user.is_staff or (request.user.is_authenticated and order.user == request.user):
-                is_match = True
+        is_match = bool(order and (
+            (request.user.is_authenticated and (request.user.is_staff or order.user_id == request.user.pk))
+            or (order.user_id is None and constant_time_compare(contact, order.checkout_token))
+        ))
 
         if is_match and order:
             # Grant access via secure session cache; do NOT expose token in query string
@@ -509,14 +506,19 @@ class OrderLookupView(View):
         # the order reference does not exist or the contact does not match
         messages.error(
             request,
-            "No matching order found with the provided details. Please verify your order reference and the phone number or email used during checkout."
+            "We could not verify this order. Use the secure link in your order email or sign in to your account."
         )
-        return render(request, "storefront/order_lookup.html", {"order_ref": order_ref, "contact": contact})
+        return render(request, "storefront/order_lookup.html", {"order_ref": order_ref})
 
 
 def customer_payment_state(order, payment):
     if order.status in {"paid", "processing", "shipped", "delivered"}:
-        return "confirmed"
+        if (
+            order.paid_at and payment and payment.status == "completed" and payment.completed_at
+            and payment.amount == order.total and payment.payment_method == order.payment_method
+        ):
+            return "confirmed"
+        return "review"
     if order.status == "refunded":
         return "closed"
     if order.status == "cancelled":
@@ -525,6 +527,9 @@ def customer_payment_state(order, payment):
         return "closed"
     if order.payment_method == "till":
         return "manual"
+    if payment and payment.payment_method == "paypal" and isinstance(payment.raw_callback_json, dict):
+        if payment.raw_callback_json.get("paypal_capture_requested"):
+            return "review"
     if payment and payment.payment_method == "mpesa":
         if payment.mpesa_issue in {"initiation_unknown", "intent_mismatch", "duplicate_receipt", "query_attempts_exhausted"}:
             return "review"
@@ -541,7 +546,7 @@ class OrderStatusPollView(View):
         session_token = request.session.get(f"order_token_{receipt_number}")
         if not order or not (
             (request.user.is_authenticated and (request.user.is_staff or order.user_id == request.user.pk))
-            or (session_token and session_token == order.checkout_token)
+            or (order.user_id is None and session_token and session_token == order.checkout_token)
         ):
             return JsonResponse({"error": "Order not found"}, status=404)
         payment = Payment.objects.filter(order=order).first()
@@ -551,8 +556,9 @@ class OrderStatusPollView(View):
             "status": order.status,
             "status_display": order.get_status_display(),
             "payment_state": state,
+            "can_retry": order.status == Order.STATUS_CANCELLED and order.inventory_restored and not order.paid_at,
             "is_paid": state == "confirmed",
-            "mpesa_receipt": order.mpesa_receipt_number or (payment.mpesa_receipt_number if payment else ""),
+            "mpesa_receipt": (order.mpesa_receipt_number or payment.mpesa_receipt_number or "") if state == "confirmed" else "",
         })
         add_never_cache_headers(response)
         return response

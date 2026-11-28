@@ -143,3 +143,34 @@ npm run build        # → succeeds (type checking enforced, 63 pages)
 - **No TODOs/FIXMEs/HACKs** in source. Only 5 `console.error` calls, all in error boundaries.
 - **Error boundaries:** app-level (`error.tsx`), root (`global-error.tsx`), product-level
   (`products/[slug]/error.tsx`). 404 page (`not-found.tsx`). Loading skeleton on product pages.
+
+## 10. Storefront reliability and verification
+
+The live customer storefront and Store Manager are served by Django. Inspect the
+current production entry points and deployment before applying the older Next.js
+guidance above.
+
+- Test affected customer journeys in a browser at mobile, tablet and desktop
+  widths, including a roughly 360 CSS pixel Galaxy S22-class viewport.
+- Check keyboard access, visible errors, overflow, image loading and sticky controls.
+- Treat an accepted STK request as pending until server-side verification succeeds.
+- Preserve carts and customer information through failed or unconfirmed payment.
+- Keep unpaid payments out of revenue and preserve inventory consistency.
+- Make payment processing idempotent and never expose credentials or request a PIN.
+- Use isolated fixtures for payment tests. A real payment or STK push requires
+  explicit authorization for the specific test and phone number.
+- Record what was tested locally, in production and on physical hardware separately.
+
+## 11. Permanent production security and engineering rules
+
+These requirements apply to every change. The store handles customer data and real payments.
+
+- Enforce authentication, authorization and resource ownership on the server. Never trust client-provided roles, prices, payment or collection status. Customer registration must not grant staff privileges; administrative accounts require strong authentication and MFA.
+- Use safe ORM operations or parameterized queries. Escape untrusted output and sanitize permitted rich text. Maintain CSP, CSRF, CORS and session protections. Keep secrets out of client code, logs, Git and documentation.
+- Mark payments successful only after authoritative server-side verification. Never create a valid paid receipt for an unpaid order. Verify receipts against server records; receipts do not authorize collection. Collection credentials must be order-specific, single-use and consumed atomically.
+- Make critical email events idempotent. Do not send unauthorized production email or initiate unauthorized financial transactions. Do not disable controls to pass tests.
+- Preserve audit history and customer privacy. Maintain verified backups and recovery procedures. Conduct active security testing only in authorized isolated environments.
+- Fix underlying causes. Run relevant authorization, injection, payment and receipt regressions. Review security-sensitive changes, automated checks, affected browser workflows and unresolved risks before production deployment.
+- Preserve responsiveness, accessibility and customer experience. Test affected interactions in a real browser at mobile, tablet and desktop widths, including approximately 360 CSS pixels; inspect console, network, overflow, clipping and overlap.
+- Treat STK initiation as pending. Preserve carts and customer details until verified success and through failed payments. Exclude unsuccessful payments from revenue, prevent duplicate transactions and callbacks, and never request an M-Pesa PIN or expose credentials.
+- Distinguish implementation, automated tests, production deployment and physical-device verification. A successful build alone is not proof. Never claim the application is completely secure or unhackable.

@@ -293,3 +293,5 @@ def finish_confirmed(payment, order, data):
     payment.save(update_fields=[
         "status", "completed_at", "mpesa_issue", "mpesa_query_lease_until", "mpesa_next_query_at", "updated_at",
     ])
+    if payment.mpesa_issue != "order_closed":
+        OrderService.settle_verified_payment(order)

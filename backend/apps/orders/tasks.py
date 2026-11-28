@@ -269,6 +269,9 @@ def reduce_inventory(self, order_id):
         logger.error(f"Order {order_id} not found for inventory reduction")
         return "order not found"
 
+    if order.checkout_preserves_cart:
+        return OrderService.settle_paid_checkout(order_id)
+
     try:
         with transaction.atomic():
             from apps.products.models import Product

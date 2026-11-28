@@ -1,0 +1,65 @@
+# Malaika Nest e-commerce audit
+
+Started 28 November 2026. The following entries describe evidence gathered so
+far. Unchecked workflows still require investigation and testing.
+
+| Area | Finding | Evidence | Status |
+| --- | --- | --- | --- |
+| Cart and payment | Cart lines are deleted when an unpaid order is created. | `OrderService.process_checkout` deletes all cart items after reserving inventory. | Confirmed in source. Payment-safe replacement and tests pending. |
+| M-Pesa | A successful STK initiation is followed by server-side status verification. | `mpesa_verification.reconcile` queries the provider before `finish_confirmed`. | Source reviewed. Failure, retry and concurrency scenarios remain to be verified. |
+| Related products | Related cards read `image` directly and omit URL-only product photos. | The catalogue uses `shop_image`, while the prior detail template used `rel.image`. | Deployed in PR #279. Live image and 360/768/1440 CSS-pixel layout checks passed; no physical-device check. |
+| Storefront | Homepage loaded in the in-app browser. | Public homepage showed navigation, categories and product links. | Initial inspection only. Other routes and viewports remain pending. |
+| Physical device | Galaxy S22 interaction and network behavior. | No physical-device test performed in this audit. | Pending. |
+
+No live payment or customer data was modified during this initial audit.
+
+The two recorded M-Pesa attempts inspected had cancelled orders and failed or
+cancelled payments. Their recorded callback result codes were 1038 and 1032,
+and the stored payment amounts matched their order totals. This does not
+establish the cause of the reported insufficient-balance message. Callback
+metadata is advisory and final status is reconciled with a provider query.
+
+## Security and communications audit in progress
+
+- Guest order access previously accepted an order reference plus email or phone, including via direct status verification. Local changes require the secret checkout token, an authorized session, or the signed-in owner/staff account. The existing order email contains the secret tracking link. An isolated regression rejects contact-only access; production deployment and browser verification are pending. Customers without their email link must seek support or sign in; a secure recovery flow remains to be designed.
+- The existing invoice generation and API paths require further review against verified-payment-only receipt requirements. A paid receipt, independent public verification and one-time collection authorization have not been established by this audit.
+- The order-received email was misleadingly described as a receipt and claimed fulfilment had begun before payment. The local template now states when payment is unconfirmed and avoids invented tracking and delivery promises. Isolated rendering tests pass. Delivery reliability, idempotency and production delivery remain unverified.
+- The local guest-access fix does not address early cart deletion. The latter remains a critical unresolved payment defect; inventory reservations, duplicate pending orders, guest cart merging and payment finalization must be handled together.
+- Full communications, MFA, security, backup, fulfilment and e-commerce scope in the supplied specifications remains unfinished. Do not represent these changes as production completion.
+
+## Further critical findings — 28 November
+
+- Existing PDF generation and owner download could issue documents for unpaid orders. A local payment-record gate now checks paid order state, matching completed payment and completion timestamp before generation, cached download or receipt email. Tests cover unpaid, mismatched, paid, wrong customer and staff paths. This is not a complete secure receipt system or proof that every legacy provider success was correctly validated.
+- The guest payment API accepted a public order reference as authorization. Local code now requires the per-order secret. Guest tracking had the same weakness and has been changed locally. Clients using the legacy reference-only API must migrate to the checkout token; local regression coverage passes.
+- Order inventory deduction is not reliably idempotent: a repeated paid-order task can consume reservations belonging to another order for the same item. Restoration also lacks locking before its restored flag check. These findings need transaction-safe per-order accounting, migration and concurrency tests before claiming inventory integrity.
+- PayPal capture checks a returned custom ID only if present, and does not validate capture currency and amount against a persisted initiation snapshot. Do not treat current PayPal capture as fully verified. A safer reconciliation design and provider-sandbox tests are required.
+- Invoice files may be stored as publicly deliverable Cloudinary raw assets. Access-controlled API guards do not revoke any existing public URL. Review actual storage, protect future documents and plan controlled remediation of existing files without deleting customer records.
+- SQLite concurrency tests can fail with table locking; PostgreSQL concurrency and migration checks remain required.
+- KRA states that persons engaged in business must onboard to eTIMS and issue electronic tax invoices, subject to its published rules. Confirm Malaika Nest's circumstances and existing registration with a qualified Kenyan tax adviser. The store's custom PDF must not be represented as an eTIMS tax invoice. Official source: https://www.kra.go.ke/component/kra_faq/faq/653.
+
+
+## Checkout and payment hardening
+
+The additive checkout migration records the source cart and cart lines on new
+orders. Existing orders retain their prior behavior. Pending orders retain the
+bag and block a second checkout on the same bag. Verified payment consumes the
+purchased quantities and reserved stock inside an idempotent settlement. A
+definitive M-Pesa failure releases the reservation and keeps the bag and form
+details for retry. Guest-to-account cart merging waits for active settlement.
+
+PayPal capture requires order ownership or guest authorization, matches the
+provider response against the saved order ID, amount and currency, and uses a
+stable provider request ID. A PayPal capture whose outcome cannot be confirmed
+remains open for reconciliation. Tests use simulated provider responses.
+
+The isolated PostgreSQL 15 regression run exercised migrations and checkout
+concurrency. The browser test submitted a local checkout with the provider
+unconfigured, then retrieved the same cart and contact name via Return to
+checkout. The page fit 360, 768 and 1440 CSS-pixel viewports. The pre-deploy
+production backup passed checksum verification and a full archive-read check.
+A production provider transaction and a physical-device test remain unverified.
+
+Remaining scope includes private receipt storage and verification, legacy public
+receipt URLs, atomic collection authorization, MFA enrollment and enforcement,
+transactional email delivery and replay safety, and broader operational and UI
+verification.

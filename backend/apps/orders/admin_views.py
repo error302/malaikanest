@@ -372,6 +372,10 @@ class InvoiceDownloadView(APIView):
         except Invoice.DoesNotExist:
             return Response({"detail": "Invoice not found"}, status=status.HTTP_404_NOT_FOUND)
 
+        from .invoice import has_completed_order_payment
+        if not has_completed_order_payment(invoice.order):
+            return Response({"detail": "A paid receipt is not available until payment is confirmed."}, status=status.HTTP_403_FORBIDDEN)
+
         if invoice.pdf_file:
             try:
                 with open(invoice.pdf_file.path, "rb") as file_handle:
@@ -424,6 +428,10 @@ class InvoiceResendView(APIView):
             invoice = Invoice.objects.select_related("order").get(id=invoice_id)
         except Invoice.DoesNotExist:
             return Response({"detail": "Invoice not found"}, status=status.HTTP_404_NOT_FOUND)
+
+        from .invoice import has_completed_order_payment
+        if not has_completed_order_payment(invoice.order):
+            return Response({"detail": "A paid receipt is not available until payment is confirmed."}, status=status.HTTP_403_FORBIDDEN)
 
         try:
             resend_invoice_email.delay(invoice.order.id)

@@ -5,10 +5,11 @@
   const receipt = document.getElementById("payment-receipt");
   const connection = document.getElementById("payment-connection");
   const refresh = document.getElementById("payment-refresh");
+  const retry = document.getElementById("payment-retry");
   const messages = {
     pending: ["Waiting for M-Pesa", "This page refreshes automatically. If you approved the prompt, wait here for confirmation."],
     confirmed: ["Payment confirmed", "We’ve confirmed your payment and will prepare your order."],
-    review: ["We’re checking your payment", "If M-Pesa debited you, keep your receipt and contact the shop before paying again."],
+    review: ["We’re checking your payment", "If you were charged, contact the shop before trying to pay again."],
     cancelled: ["M-Pesa prompt cancelled", "Contact the shop if you need help completing payment."],
     failed: ["M-Pesa payment failed", "Contact the shop if you need help completing payment."],
     closed: ["This order is closed", "Contact the shop if M-Pesa debited you for this order."],
@@ -47,6 +48,10 @@
       if (current === "confirmed" && result.mpesa_receipt) {
         receipt.textContent = "M-Pesa receipt " + result.mpesa_receipt;
         receipt.hidden = false;
+      }
+      if (retry) retry.hidden = !result.can_retry;
+      if (result.can_retry) {
+        description.textContent = "Your cart is still available. You can return to checkout to try again.";
       }
       connection.textContent = "";
     } catch {

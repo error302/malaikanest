@@ -7,8 +7,9 @@ Follows the architecture documented in Obsidian Vault (METARDU PayPal v6 Engine)
 import base64
 import logging
 import os
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Any, Optional
+import re
 
 import requests
 from django.core.cache import cache
@@ -17,10 +18,12 @@ from django.utils import timezone
 
 from apps.core.outbox import publish_event
 from apps.orders.models import Order
+from apps.orders.services import OrderService
 from .gateway import PaymentGateway
 from .models import Payment, PaymentAuditLog
 
 logger = logging.getLogger("apps.payments.paypal")
+PAYPAL_ID = re.compile(r"[A-Za-z0-9-]{1,128}")
 
 # Supported PayPal currencies
 PAYPAL_SUPPORTED_CURRENCIES = {
@@ -159,28 +162,36 @@ class PayPalService:
             "Content-Type": "application/json",
         }
 
+        headers["PayPal-Request-Id"] = f"order-{payment.pk.hex}"
+        headers["Prefer"] = "return=representation"
+
         logger.info("Creating PayPal order for Order #%s (KES %s -> USD %s)", order.receipt_number, order.total, usd_amount)
         resp = requests.post(url, headers=headers, json=payload, timeout=20)
         
         if not resp.ok:
-            logger.error("PayPal create order failed: %s %s", resp.status_code, resp.text)
-            raise RuntimeError(f"PayPal create order error: {resp.text}")
+            logger.error("PayPal create order failed: %s", resp.status_code)
+            raise RuntimeError("PayPal did not create an order.")
 
         data = resp.json()
         paypal_order_id = data.get("id")
 
-        if paypal_order_id and not payment.paypal_transaction_id:
-            payment.paypal_transaction_id = paypal_order_id
-            payment.save(update_fields=["paypal_transaction_id", "updated_at"])
-
-        # Record initiation in PaymentAuditLog
-        PaymentAuditLog.objects.create(
-            payment=payment,
-            event_type="stk_initiated",
-            payload={"paypal_order_id": paypal_order_id, "amount_usd": str(usd_amount), "mode": self.mode},
-            notes=f"PayPal order created: {paypal_order_id}",
-            source="paypal",
-        )
+        if not isinstance(paypal_order_id, str) or not PAYPAL_ID.fullmatch(paypal_order_id):
+            raise ValueError("PayPal did not return a valid order reference.")
+        with transaction.atomic():
+            current = Payment.objects.select_for_update().get(pk=payment.pk)
+            if current.paypal_transaction_id and current.paypal_transaction_id != paypal_order_id:
+                raise ValueError("A PayPal order is already associated with this payment.")
+            if not current.paypal_transaction_id:
+                current.paypal_transaction_id = paypal_order_id
+                current.save(update_fields=["paypal_transaction_id", "updated_at"])
+                PaymentAuditLog.objects.create(
+                    payment=current, event_type="stk_initiated", source="paypal",
+                    payload={
+                        "paypal_order_id": paypal_order_id, "amount_usd": str(usd_amount),
+                        "currency": currency, "mode": self.mode,
+                    },
+                    notes="PayPal payment intent saved.",
+                )
 
         return {
             "paypal_order_id": paypal_order_id,
@@ -191,126 +202,119 @@ class PayPalService:
         }
 
     def capture_order(self, paypal_order_id: str, payment: Payment) -> dict[str, Any]:
-        """
-        Calls PayPal POST /v2/checkout/orders/{id}/capture to capture payment.
-        """
+        """Capture and verify the provider response against the stored intent."""
+        if not isinstance(paypal_order_id, str) or not PAYPAL_ID.fullmatch(paypal_order_id):
+            raise ValueError("Invalid PayPal order reference.")
+
+        with transaction.atomic():
+            current = Payment.objects.select_for_update().get(pk=payment.pk)
+            order = Order.objects.select_for_update().get(pk=current.order_id)
+            if current.payment_method not in {"paypal", "card"}:
+                raise ValueError("This order does not use PayPal.")
+            intent = current.audit_logs.filter(
+                source="paypal", event_type="stk_initiated",
+                payload__paypal_order_id=paypal_order_id,
+            ).first()
+            if not intent or intent.payload.get("mode") != self.mode:
+                raise ValueError("PayPal order does not match a saved payment intent.")
+            if current.status == "completed":
+                return self._capture_result(current, order)
+            if (current.paypal_transaction_id != paypal_order_id or current.amount != order.total
+                    or current.status not in {"pending", "initiated"}
+                    or not order.can_transition_to(Order.STATUS_PAID)):
+                raise ValueError("This order is not awaiting this PayPal payment.")
+            expected_currency = intent.payload.get("currency", "USD")
+            try:
+                expected_amount = Decimal(intent.payload["amount_usd"])
+            except (InvalidOperation, KeyError, TypeError):
+                raise ValueError("PayPal payment intent cannot be verified.") from None
+            if not expected_amount.is_finite() or expected_amount <= 0 or expected_currency != "USD":
+                raise ValueError("PayPal payment intent cannot be verified.")
+            current.raw_callback_json = {"paypal_capture_requested": True}
+            current.save(update_fields=["raw_callback_json", "updated_at"])
+
         token = self.get_access_token()
-        url = f"{self.base_url}/v2/checkout/orders/{paypal_order_id}/capture"
-        headers = {
-            "Authorization": f"Bearer {token}",
-            "Content-Type": "application/json",
-        }
+        response = requests.post(
+            f"{self.base_url}/v2/checkout/orders/{paypal_order_id}/capture",
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Content-Type": "application/json",
+                "PayPal-Request-Id": f"capture-{payment.pk.hex}",
+                "Prefer": "return=representation",
+            },
+            json={},
+            timeout=25,
+            allow_redirects=False,
+        )
+        if not response.ok:
+            raise RuntimeError("PayPal has not confirmed the capture.")
 
-        # Idempotency check: if already completed, return without duplicate side-effects
-        if payment.status == "completed":
-            logger.info("Payment #%s is already completed. Skipping capture call.", payment.id)
-            return {
-                "status": "completed",
-                "paypal_transaction_id": payment.paypal_transaction_id,
-                "order_id": payment.order.id,
-                "receipt_number": payment.order.receipt_number,
+        data = response.json()
+        if not isinstance(data, dict) or data.get("id") != paypal_order_id:
+            raise ValueError("PayPal response does not match the saved payment intent.")
+        if data.get("status") != "COMPLETED":
+            return {"status": "pending", "detail": "PayPal has not confirmed the capture."}
+        units = data.get("purchase_units")
+        if not isinstance(units, list) or len(units) != 1 or not isinstance(units[0], dict):
+            raise ValueError("PayPal did not return the expected purchase unit.")
+        unit = units[0]
+        if unit.get("custom_id") != f"MALAIKA_{order.pk}":
+            raise ValueError("PayPal order does not match local order reference.")
+        captures = (unit.get("payments") or {}).get("captures")
+        if not isinstance(captures, list) or len(captures) != 1 or not isinstance(captures[0], dict):
+            raise ValueError("PayPal did not return the expected capture.")
+        capture = captures[0]
+        capture_id = capture.get("id")
+        amount = capture.get("amount") or {}
+        try:
+            confirmed_amount = Decimal(amount.get("value", ""))
+        except (InvalidOperation, TypeError):
+            raise ValueError("PayPal did not return a valid capture amount.") from None
+        if (
+            not isinstance(capture_id, str) or not PAYPAL_ID.fullmatch(capture_id)
+            or capture.get("status") != "COMPLETED" or amount.get("currency_code") != expected_currency
+            or not confirmed_amount.is_finite() or confirmed_amount != expected_amount
+        ):
+            raise ValueError("PayPal capture does not match the saved payment intent.")
+
+        with transaction.atomic():
+            current = Payment.objects.select_for_update().get(pk=payment.pk)
+            order = Order.objects.select_for_update().get(pk=current.order_id)
+            if current.status == "completed":
+                return self._capture_result(current, order)
+            if not order.can_transition_to(Order.STATUS_PAID) or order.total != current.amount:
+                raise ValueError("This captured payment requires staff reconciliation.")
+
+            current.status = "completed"
+            current.paypal_transaction_id = capture_id
+            current.completed_at = timezone.now()
+            current.raw_callback_json = {
+                "paypal_order_id": paypal_order_id, "capture_id": capture_id,
+                "currency": expected_currency, "amount": str(confirmed_amount),
             }
-
-        logger.info("Capturing PayPal order %s for Payment #%s", paypal_order_id, payment.id)
-        resp = requests.post(url, headers=headers, json={}, timeout=25)
-
-        if not resp.ok:
-            logger.error("PayPal capture failed for %s: %s %s", paypal_order_id, resp.status_code, resp.text)
-            raise RuntimeError(f"PayPal capture failed: {resp.text}")
-
-        data = resp.json()
-        status_val = data.get("status")
-
-        if status_val == "COMPLETED":
-            purchase_unit = data.get("purchase_units", [{}])[0]
-            # Validate order / custom_id binding
-            custom_id = purchase_unit.get("custom_id")
-            expected_custom_id = f"MALAIKA_{payment.order.id}"
-            if custom_id and custom_id != expected_custom_id:
-                logger.error("PayPal custom_id mismatch: expected %s, got %s", expected_custom_id, custom_id)
-                raise ValueError("PayPal order does not match local order reference.")
-
-            # Extract transaction capture id
-            captures = (
-                purchase_unit
-                .get("payments", {})
-                .get("captures", [{}])
+            current.save(update_fields=[
+                "status", "paypal_transaction_id", "completed_at", "raw_callback_json", "updated_at",
+            ])
+            order.payment_method = current.payment_method
+            order.transaction_id = capture_id if len(capture_id) <= 100 else f"paypal:{current.pk}"
+            order.save(update_fields=["payment_method", "transaction_id", "updated_at"])
+            order.transition_to(Order.STATUS_PAID, publish=False)
+            PaymentAuditLog.objects.create(
+                payment=current, event_type="callback_completed", source="paypal",
+                payload=current.raw_callback_json, notes="PayPal capture verified.",
             )
-            capture_id = captures[0].get("id") if captures else paypal_order_id
+            OrderService.settle_verified_payment(order)
+            publish_event("order", order.pk, "order.paid", {"order_id": str(order.pk)})
+            return self._capture_result(current, order)
 
-            with transaction.atomic():
-                p = Payment.objects.select_for_update().get(pk=payment.pk)
-                if p.status == "completed":
-                    return {
-                        "status": "completed",
-                        "paypal_transaction_id": p.paypal_transaction_id,
-                        "order_id": p.order.id,
-                        "receipt_number": p.order.receipt_number,
-                    }
-
-                p.status = "completed"
-                p.paypal_transaction_id = capture_id
-                p.completed_at = timezone.now()
-                p.raw_callback_json = data
-                p.save(update_fields=["status", "paypal_transaction_id", "completed_at", "raw_callback_json", "updated_at"])
-
-                order = p.order
-                order.status = "paid"
-                order.payment_method = p.payment_method
-                order.paid_at = timezone.now()
-                order.save(update_fields=["status", "payment_method", "paid_at", "updated_at"])
-
-                PaymentAuditLog.objects.create(
-                    payment=p,
-                    event_type="callback_completed",
-                    payload=data,
-                    notes=f"PayPal payment captured successfully: {capture_id}",
-                    source="paypal",
-                )
-
-                # Transactional outbox event to generate PDF invoice and send email receipt
-                publish_event(
-                    "order",
-                    str(order.id),
-                    "order.paid",
-                    payload={
-                        "order_id": str(order.id),
-                        "receipt_number": order.receipt_number,
-                        "payment_id": str(p.id),
-                        "payment_method": p.payment_method,
-                        "total": str(order.total),
-                        "customer_email": order.customer_email or order.guest_email,
-                    },
-                )
-
-            logger.info("Payment #%s and Order #%s marked as COMPLETED/PAID via PayPal %s", payment.id, payment.order.receipt_number, capture_id)
-
-            return {
-                "status": "completed",
-                "paypal_transaction_id": capture_id,
-                "order_id": payment.order.id,
-                "receipt_number": payment.order.receipt_number,
-            }
-        else:
-            with transaction.atomic():
-                p = Payment.objects.select_for_update().get(pk=payment.pk)
-                p.status = "failed"
-                p.raw_callback_json = data
-                p.save(update_fields=["status", "raw_callback_json", "updated_at"])
-
-                PaymentAuditLog.objects.create(
-                    payment=p,
-                    event_type="callback_failed",
-                    payload=data,
-                    notes=f"PayPal capture returned non-completed status: {status_val}",
-                    source="paypal",
-                )
-
-            return {
-                "status": "failed",
-                "paypal_status": status_val,
-                "detail": "PayPal capture did not complete",
-            }
+    @staticmethod
+    def _capture_result(payment, order):
+        return {
+            "status": "completed",
+            "paypal_transaction_id": payment.paypal_transaction_id,
+            "order_id": order.pk,
+            "receipt_number": order.receipt_number,
+        }
 
 
 class PayPalGateway(PaymentGateway):
