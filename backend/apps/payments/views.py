@@ -5,7 +5,6 @@ import hashlib
 import json
 import logging
 import os
-from urllib.parse import urlencode
 from uuid import UUID
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
@@ -557,10 +556,11 @@ class PayPalCallbackView(APIView):
                 PayPalService().capture_order(paypal_order_id, payment)
             except Exception:
                 logger.warning("PayPal redirect capture needs review for payment %s", payment.pk)
-        url = f"{frontend_url}/orders/{order.receipt_number}/"
+        # Grant guest access in the server-side session. The checkout secret
+        # must never appear in a redirect URL (history, Referer, provider logs).
         if order.user_id is None:
-            url += "?" + urlencode({"token": order.checkout_token})
-        return HttpResponseRedirect(url)
+            request.session[f"order_token_{order.receipt_number}"] = order.checkout_token
+        return HttpResponseRedirect(f"{frontend_url}/orders/{order.receipt_number}/")
 
     def post(self, request):
         paypal_order_id = request.query_params.get("token") or request.data.get("paypal_order_id")

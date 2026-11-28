@@ -131,3 +131,32 @@ carrying into checkout. These checks used a local store and a test coupon.
 | Product media | Obtain genuine photos for the pink blanket and the remaining requested angles. Confirm blanket dimensions. Verify the Store Manager upload and publish flow with the production media provider. |
 | Storefront quality | Complete the physical Android and iOS/Safari checks, full keyboard and accessibility sweep, SEO verification, and measured Lighthouse and Core Web Vitals baseline. |
 | Operations and security | Restore a production backup in an isolated recovery environment. Complete monitoring and alert tests, incident-response rehearsal, legacy media inventory and follow-up on remaining dependency findings. |
+### Independent verification pass — 28 November
+
+`docs/QA_REPORT.md` records a separate audit of the committed work: 240 production
+route/viewport checks (320–2560 CSS pixels) with zero overflow, broken images, page
+errors or failed requests; 190 backend tests and 7 Playwright tests passing; and a
+source review of the payment, receipt, collection and authorization claims.
+
+Two concrete defects were fixed in this pass (locally, not yet deployed):
+
+- The legacy PayPal callback and default return URL appended the guest `checkout_token`
+  to browser-visible URLs. Authorization now uses the existing server-side session
+  grant, with three regression tests.
+- The committed Playwright checkout spec targeted the removed Next.js storefront. It
+  was replaced with a safe Django checkout smoke test and a reusable responsive suite.
+
+A crafted registration payload cannot grant staff/admin privileges (new regression
+test). Remaining risks documented in the QA report include a non-first-class payment
+state machine, pooled rather than per-order inventory reservations, raw email tokens
+in the outbox key, no unattended email retry sweeper, opt-in staff MFA, and untested
+live-provider scenarios.
+
+### Follow-up findings — 28 November (owner-reported)
+
+| Area | Finding | Root cause | Status |
+| --- | --- | --- | --- |
+| Sign-in page | Dedicated page with its own title and form, but the shared auth art banner stacked above the form at 360 px and read like a shop section. | `account_access.html` reuses the shop frame; `.account-access-art` was visible on small screens. | Fixed locally: art hidden ≤480 px; form is first. Verified at 360/1440 px. |
+| Bottom navigation | Home / Shop / Cart / Track. Track should live inside Accounts. | Dock item pointed at `/track/`; account page already had a "Track an order" link. | Fixed locally: fourth dock item is now Account (to `/account/` when signed in, `/account/signin/` otherwise); Track remains in the account page and footer. |
+| Confirmation emails | Verification and order emails showed an "MN" monogram instead of the real logo; `data_export_ready` used a 404 URL and the invoice email template was missing. | Template headers never included the brand asset. | Fixed locally: real PNG logo in all 10 customer email templates, added the missing `invoice_email.html`; 2 branding tests pass. Screenshot: `docs/qa-screenshots/email-verify_email-390.png`. |
+| Homepage products | "From the shop" was a static 2/4-column grid, not swipeable. | `coast-hscroll` CSS existed but was never applied to the homepage container, and it targeted the wrong card class. | Fixed locally: applied the class with a keyboard-focusable region, corrected card sizing/selector, added a Playwright test. Verified locally: rail 684 px content in a 328 px viewport at 360 px; no page overflow. Not deployed. |

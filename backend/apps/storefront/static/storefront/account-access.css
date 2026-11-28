@@ -129,6 +129,13 @@
   cursor: pointer;
 }
 .account-signout:hover { background: #f9ede7; }
+/* On small screens the photo banner reads like a shop section and pushes the
+   form below the fold. Give sign-in/sign-up their own focused page instead. */
+@media (max-width: 480px) {
+  .account-access-art { display: none; }
+  /* Keep the sign-in switch link clear of the fixed mobile dock. */
+  .account-access { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
+}
 @media (min-width: 760px) {
   .account-access-frame { grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); }
   .account-access-content { grid-column: 2; grid-row: 1; }

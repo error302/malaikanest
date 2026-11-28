@@ -1,40 +1,27 @@
 import { test, expect } from '@playwright/test';
 
-test('basic checkout flow', async ({ page }) => {
-  // 1. Go to homepage
-  await page.goto('/');
+/**
+ * Safe checkout smoke test for the Django storefront. It verifies that a shopper
+ * can reach checkout with an intact cart. It deliberately does NOT submit the
+ * order or initiate any payment provider request.
+ */
+const base = (process.env.E2E_BASE_URL || 'https://malaikanest.com').replace(/\/$/, '');
 
-  // 2. Wait for products to load and click on a product link
-  await page.waitForSelector('a[href^="/products/"]');
-  const productLink = page.locator('a[href^="/products/"]').first();
-  await productLink.click();
+test('cart reaches checkout and displays a payable total', async ({ browser }) => {
+  const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 900 } });
+  const page = await context.newPage();
+  try {
+    await page.goto(`${base}/products/baby-hooded-bear-fleece-romper-onesie/`, { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: /add to cart/i }).first().click();
+    await expect(page.locator('a[href="/cart/"]').first()).toHaveAttribute('aria-label', /Cart, 1 items/);
 
-  // 3. Add to cart
-  const addToCartButton = page.getByRole('button', { name: /add to cart/i });
-  await expect(addToCartButton).toBeVisible();
-  await addToCartButton.click();
+    await page.goto(`${base}/checkout/`, { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('body')).toContainText(/checkout|delivery|payment/i);
+    await expect(page.locator('body')).toContainText(/KES\s*[\d,]+/);
 
-  // 4. Go to checkout
-  await page.goto('/checkout');
-  
-  // 5. Fill out checkout form
-  await page.fill('input[name="firstName"]', 'Test');
-  await page.fill('input[name="lastName"]', 'User');
-  await page.fill('input[name="email"]', 'test@example.com');
-  await page.fill('input[name="phone"]', '254700000000');
-  await page.fill('input[name="address"]', '123 Test St');
-  await page.fill('input[name="city"]', 'Nairobi');
-
-  // 6. Select M-Pesa
-  await page.getByText(/M-Pesa/i).click();
-  
-  // 7. Submit order
-  const placeOrderButton = page.getByRole('button', { name: /place order/i });
-  await placeOrderButton.click();
-
-  // 8. Expect to be redirected to M-Pesa waiting screen or success screen
-  await expect(page).toHaveURL(/\/checkout\/success/);
-  
-  // 9. Expect success message
-  await expect(page.locator('text=Order Confirmed').first()).toBeVisible();
+    // No payment request may be triggered by simply viewing checkout.
+    expect(page.url()).not.toMatch(/mpesa|paypal|callback/i);
+  } finally {
+    await context.close();
+  }
 });
