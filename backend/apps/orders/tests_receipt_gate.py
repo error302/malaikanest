@@ -88,7 +88,7 @@ class ReceiptPaymentGateTests(TestCase):
                 self.assertEqual(response.status_code, 403)
                 send.assert_not_called()
 
-    def test_private_receipt_is_immutable_and_public_verification_is_minimal(self):
+    def test_private_receipt_is_immutable_and_verification_is_staff_only(self):
         from django.core.cache import cache
         from django.urls import reverse
         from apps.orders.receipts import issue_receipt, token_digest
@@ -108,17 +108,31 @@ class ReceiptPaymentGateTests(TestCase):
         self.assertEqual(receipt.receipt_token_hash, token_digest(token))
         self.assertEqual(bytes(issue_receipt(self.order).receipt_pdf), bytes(receipt.receipt_pdf))
 
-        url = reverse("storefront:receipt_verify")
-        response = self.client.post(url, {"verification_code": token})
-        self.assertContains(response, "Verified payment")
-        self.assertContains(response, receipt.invoice_number)
-        self.assertNotContains(response, self.user.email)
-        self.assertNotContains(response, self.order.receipt_number)
-        self.assertContains(response, "Order collection requires separate authorization.")
+        # The old public page no longer returns receipt data.
+        public_url = reverse("storefront:receipt_verify")
+        response = self.client.post(public_url, {"verification_code": token})
+        self.assertEqual(response.status_code, 302)
+        self.assertNotIn(receipt.invoice_number, response.content.decode("utf-8"))
         self.assertIn("no-store", response.headers["Cache-Control"])
-        self.assertEqual(response.headers["Referrer-Policy"], "same-origin")
-        response = self.client.post(url, {"verification_code": "b" * 43})
-        self.assertContains(response, "Receipt could not be verified.", status_code=404)
+
+        admin_url = "/api/v1/orders/admin/receipts/verify/"
+        # Anonymous and ordinary customers cannot use the staff endpoint.
+        self.assertIn(self.client.post(admin_url, {"verification_code": token}, format="json").status_code, (401, 403))
+        customer = APIClient()
+        customer.force_authenticate(self.user)
+        self.assertEqual(customer.post(admin_url, {"verification_code": token}, format="json").status_code, 403)
+
+        staff = get_user_model().objects.create_superuser(
+            email="receipt-verify-admin@example.com", password="test-password", phone_number="+254700000005"
+        )
+        manager = APIClient()
+        manager.force_authenticate(staff)
+        result = manager.post(admin_url, {"verification_code": token}, format="json")
+        self.assertEqual(result.status_code, 200)
+        self.assertTrue(result.data["verified"])
+        self.assertEqual(result.data["receipt_number"], receipt.invoice_number)
+        self.assertEqual(result.data["order_number"], self.order.receipt_number)
+        self.assertEqual(manager.post(admin_url, {"verification_code": "b" * 43}, format="json").status_code, 404)
 
         download_url = reverse("storefront:order_receipt", args=[self.order.receipt_number])
         self.assertEqual(self.client.get(download_url).status_code, 404)
@@ -129,9 +143,10 @@ class ReceiptPaymentGateTests(TestCase):
 
         self.order.status = Order.STATUS_REFUNDED
         self.order.save(update_fields=["status"])
-        response = self.client.post(url, {"verification_code": token})
-        self.assertContains(response, "This payment has been refunded.")
-        self.assertNotContains(response, "Verified payment")
+        result = manager.post(admin_url, {"verification_code": token}, format="json")
+        self.assertEqual(result.status_code, 200)
+        self.assertFalse(result.data["verified"])
+        self.assertIn("refunded", result.data["detail"])
 
     def test_manager_cannot_turn_unconfirmed_orders_into_sales(self):
         from django.urls import reverse

@@ -175,11 +175,13 @@ test suite and post-deploy smoke checks.
   so both controls sit together at the top of the shop.
 - **Receipts** were upgraded using current digital-receipt practice: unique serial,
   8-character verification code, a 16-character fingerprint of canonical receipt
-  facts, a larger QR that opens only the authoritative verification URL, a clearer
-  paid/line-item/totals layout, and a verification page that displays the
-  authoritative fingerprint and issue time. `docs/RECEIPT_VERIFICATION.md` explains
-  how a customer scans/verifies and what scanning does **not** prove (collection,
-  refunds, tax invoices). No cryptographic signature or KRA eTIMS claim is made.
+  facts, a larger QR and a clearer paid/line-item/totals layout. Following owner
+  feedback, verification was moved **out of the public site** into an authenticated
+  Store Manager panel (`POST /api/v1/orders/admin/receipts/verify/`, `IsAdminUser`,
+  rate-limited and logged). The old public URL redirects with no data; the old
+  standalone template/JS were removed. `docs/RECEIPT_VERIFICATION.md` documents the
+  staff workflow and what verification does **not** prove (collection, refunds,
+  tax invoices). No cryptographic signature or KRA eTIMS claim is made.
 
 Evidence: 8 targeted tests pass (receipt fingerprint, verification page, account
 initial, email branding); production browser inspection documented the filter-order

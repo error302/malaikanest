@@ -477,6 +477,14 @@ dialog::backdrop { background: rgba(27, 48, 74, 0.55); }
 .section-heading h3 { margin: 0; font-size: 15px; font-weight: 700; }
 .section-heading a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent-dark); font-weight: 650; }
 .section-heading a:hover { text-decoration: underline; }
+.verify-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.verify-form label { flex: 1 1 220px; min-width: 0; font-weight: 650; }
+.verify-form input { display: block; width: 100%; margin-top: 5px; }
+.verification-result { margin-top: 14px; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--surface); }
+.verification-result p { margin: 0 0 8px; }
+.verification-result dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 5px 12px; margin: 0; font-size: 13px; }
+.verification-result dt { font-weight: 700; color: var(--muted); }
+.verification-result dd { margin: 0; overflow-wrap: anywhere; }
 .sales-panel { background: var(--accent-wash); border-color: #e8c9bc; }
 .sales-panel .sales-total { font-size: clamp(1.6rem, 4vw, 3.25rem); letter-spacing: -.045em; }
 .dispatch-panel .dashboard-list strong { font-size: 1.25rem; }

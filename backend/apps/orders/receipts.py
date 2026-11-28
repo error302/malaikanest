@@ -80,7 +80,9 @@ def _receipt_pdf(order, invoice, token, fingerprint):
 
     issued = timezone.localtime(invoice.receipt_issued_at, NAIROBI)
     token_hash = token_digest(token)
-    verify_url = f"{OFFICIAL_SITE}{reverse('storefront:receipt_verify')}"
+    # Verification lives in the authenticated Store Manager, not a public page.
+    # The token stays in a fragment so it is not sent in HTTP requests or logs.
+    verify_url = f"{OFFICIAL_SITE}{reverse('admin-dashboard')}#verify/{token}"
 
     logo = finders.find("storefront/logo-email.png")
     if not logo:
@@ -164,11 +166,11 @@ def _receipt_pdf(order, invoice, token, fingerprint):
     drawing.add(qr)
     verification = [
         [drawing, [
-            Paragraph("<b>Verify this receipt</b>", body),
-            p(f"Scan the code or open {verify_url}", small),
+            Paragraph("<b>Verify this receipt (Store Manager)</b>", body),
+            p(f"Staff: scan the code or open {OFFICIAL_SITE}/manage/dashboard/ and choose Verify a receipt.", small),
             p(f"Verification code: {short_code(token_hash)}", cell),
             p(f"Fingerprint: {short_fingerprint(fingerprint)}", cell),
-            p("The code proves a verified payment on malaikanest.com only. "
+            p("Verification is performed by authorized staff against the server record. "
               "A PDF or screenshot alone is not proof. Collecting goods needs a separate authorization.", small),
         ]],
     ]

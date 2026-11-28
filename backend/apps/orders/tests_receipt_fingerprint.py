@@ -38,14 +38,23 @@ class ReceiptFingerprintTests(TestCase):
         self.assertIn(short_code(invoice.receipt_token_hash).encode(), pdf)
         self.assertIn(short_fingerprint(invoice.receipt_fingerprint).encode(), pdf)
 
-    def test_verification_page_shows_authoritative_fingerprint(self):
+    def test_staff_verification_shows_authoritative_fingerprint(self):
+        from rest_framework.test import APIClient
+
         with patch("apps.orders.receipts.secrets.token_urlsafe", return_value="b" * 43):
             invoice = issue_receipt(self.order)
-        response = self.client.post("/verify/receipt/", {"verification_code": "b" * 43})
+        staff = get_user_model().objects.create_superuser(
+            email="fp-admin@example.com", password="test-password", phone_number="+254700000124"
+        )
+        client = APIClient()
+        client.force_authenticate(staff)
+        response = client.post(
+            "/api/v1/orders/admin/receipts/verify/", {"verification_code": "b" * 43}, format="json"
+        )
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Verified payment")
-        self.assertContains(response, short_fingerprint(invoice.receipt_fingerprint))
-        self.assertContains(response, invoice.invoice_number)
+        self.assertTrue(response.data["verified"])
+        self.assertEqual(response.data["fingerprint"], short_fingerprint(invoice.receipt_fingerprint))
+        self.assertEqual(response.data["receipt_number"], invoice.invoice_number)
 
     def test_unpaid_order_never_gets_a_fingerprint(self):
         unpaid = Order.objects.create(

@@ -12,6 +12,7 @@ from .admin_views import (
     InvoiceResendView,
     AdminAbandonedCartsView,
     AdminCartReminderView,
+    AdminReceiptVerificationView,
 )
 
 router = DefaultRouter()
@@ -35,6 +36,7 @@ urlpatterns = [
     path('admin/carts/remind/', AdminCartReminderView.as_view(), name='admin-cart-remind'),
     path('delivery-zones/', DeliveryZonesView.as_view(), name='delivery-zones'),
     path('admin/orders/export/', OrdersCSVExportView.as_view()),
+    path('admin/receipts/verify/', AdminReceiptVerificationView.as_view(), name='admin-receipt-verify'),
     path('admin/invoices/', InvoiceListView.as_view(), name='admin-invoice-list'),
     path('admin/invoices/<uuid:invoice_id>/', InvoiceDetailView.as_view(), name='admin-invoice-detail'),
     path('admin/invoices/<uuid:invoice_id>/download/', InvoiceDownloadView.as_view(), name='admin-invoice-download'),

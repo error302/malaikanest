@@ -65,7 +65,7 @@ urlpatterns = [
     path("orders/<str:receipt_number>/status/", views_checkout.OrderStatusPollView.as_view(), name="order_status_poll"),
 
     path("orders/<str:receipt_number>/receipt/", views_receipts.OrderReceiptView.as_view(), name="order_receipt"),
-    path("verify/receipt/", views_receipts.ReceiptVerificationView.as_view(), name="receipt_verify"),
+    path("verify/receipt/", views_receipts.LegacyReceiptVerificationRedirectView.as_view(), name="receipt_verify"),
 
     path("orders/<str:receipt_number>/pickup/", views_pickup.CustomerPickupView.as_view(), name="customer_pickup"),
     path("manage/collection/", views_pickup.StaffPickupView.as_view(), name="staff_pickup"),
