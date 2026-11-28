@@ -32,11 +32,6 @@ export type PaymentExecutionResult =
       checkoutToken: string;
     }
   | {
-      type: 'redirect_window';
-      redirectUrl: string;
-      successUrl: string;
-    }
-  | {
       type: 'redirect_location';
       url: string;
     }
@@ -134,25 +129,6 @@ export async function initiatePayment(params: {
         };
       }
       throw new Error(data?.message || 'M-Pesa initiation failed');
-    }
-
-    case 'pesapal': {
-      const res = await api.post('/api/v1/payments/pesapal/initiate/', {
-        order_id: orderId,
-        phone: form.phone,
-        email: form.email,
-        first_name: form.firstName,
-        last_name: form.lastName,
-      });
-      const data = res.data?.data ?? res.data;
-      if (data?.redirect_url) {
-        return {
-          type: 'redirect_window',
-          redirectUrl: data.redirect_url,
-          successUrl,
-        };
-      }
-      throw new Error(data?.detail || 'Pesapal initiation failed');
     }
 
     case 'paypal': {

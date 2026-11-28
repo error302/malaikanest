@@ -16,7 +16,7 @@ A full-stack **baby & children's clothing e-commerce platform for Kenya**.
 | Django admin | https://malaikanest.com/manage-store/  *(NOT `/admin/` — that 404s by design)* |
 | Next.js admin dashboard | https://malaikanest.com/admin |
 
-Currency: **KES**. Payments: **M-Pesa STK** (primary), Pesapal, Card, Cash on Delivery.
+Currency: **KES**. Payments: **M-Pesa STK** (primary) and **PayPal**.
 
 ## 2. Repo layout
 

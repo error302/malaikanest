@@ -177,11 +177,6 @@ export default function CheckoutPage() {
           setPendingCheckoutToken(paymentResult.checkoutToken);
           setPaymentPollingError(null);
           break;
-        case 'redirect_window':
-          showToast('Opening Pesapal… complete payment to confirm your order.', 'success');
-          window.open(paymentResult.redirectUrl, '_blank');
-          router.push(paymentResult.successUrl);
-          break;
         case 'redirect_location':
           window.location.href = paymentResult.url;
           break;
