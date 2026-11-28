@@ -51,6 +51,9 @@ def prepare_pickup(order_id, user):
         raise ValueError("This order was already collected.")
     if created:
         _log(order, user, "Marked pickup order ready.")
+        from apps.core.transactional_email import queue
+
+        queue("pickup_ready", order.pk)
     return pickup
 
 
@@ -84,4 +87,7 @@ def release_pickup(order_id, user, code):
     pickup.code_hash = ""
     pickup.save(update_fields=["consumed_at", "consumed_by", "code_hash", "updated_at"])
     _log(order, user, "Released pickup order with a verified single-use code.")
+    from apps.core.transactional_email import queue
+
+    queue("pickup_collected", order.pk)
     return pickup

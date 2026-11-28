@@ -305,6 +305,9 @@ class PayPalService:
             )
             OrderService.settle_verified_payment(order)
             publish_event("order", order.pk, "order.paid", {"order_id": str(order.pk)})
+            from apps.core.transactional_email import queue
+
+            queue("payment_confirmation", order.pk)
             return self._capture_result(current, order)
 
     @staticmethod

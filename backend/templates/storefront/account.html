@@ -31,6 +31,14 @@
       </div>
     </dl>
 
+    {% if not user.is_email_verified %}
+      <form method="post" action="{% url 'storefront:resend_verification' %}" class="coast-phone-form">
+        {% csrf_token %}
+        <p>Verify your email address to make sure you can receive updates.</p>
+        <button type="submit" class="coast-button coast-button-outline">Resend verification link</button>
+      </form>
+    {% endif %}
+
     <form method="post" action="{% url 'storefront:account' %}" class="coast-phone-form" novalidate>
       {% csrf_token %}
       <label for="{{ phone_form.phone_number.id_for_label }}">{{ phone_form.phone_number.label }}</label>

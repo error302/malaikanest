@@ -1,8 +1,12 @@
-from decimal import Decimal
+import logging
 import uuid
+from decimal import Decimal
 
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
+
+logger = logging.getLogger(__name__)
 
 
 class BaseModel(models.Model):
@@ -93,7 +97,7 @@ class SiteSettings(BaseModel):
             if settings_obj and settings_obj.free_shipping_threshold is not None:
                 return Decimal(str(settings_obj.free_shipping_threshold))
         except Exception:
-            pass
+            logger.warning("Using configured free shipping threshold because store settings could not be loaded")
         from django.conf import settings
         return Decimal(str(getattr(settings, "FREE_SHIPPING_THRESHOLD", "10000.00")))
 
@@ -159,6 +163,22 @@ class OutboxEvent(BaseModel):
 
     def __str__(self):
         return f"OutboxEvent({self.aggregate_type}:{self.aggregate_id}:{self.event_type}:{self.status})"
+
+
+class TransactionalEmail(BaseModel):
+    """A durable, uniquely keyed notification tied to a trusted business record."""
+
+    event_key = models.CharField(max_length=128, unique=True, editable=False)
+    kind = models.CharField(max_length=40, editable=False)
+    object_id = models.CharField(max_length=64, editable=False)
+    state = models.CharField(max_length=16, default="pending", editable=False)
+    attempts = models.PositiveSmallIntegerField(default=0, editable=False)
+    next_attempt_at = models.DateTimeField(default=timezone.now, editable=False)
+    sent_at = models.DateTimeField(null=True, editable=False)
+    failure = models.CharField(max_length=40, blank=True, editable=False)
+
+    class Meta:
+        indexes = [models.Index(fields=["state", "next_attempt_at"], name="tx_email_ready_idx")]
 
 
 class EmailLog(BaseModel):

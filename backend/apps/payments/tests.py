@@ -112,9 +112,6 @@ class MpesaCallbackValidationTests(APITestCase):
             receipt_number='RCPT-CB-001',
         )
 
-        self._delay_patcher = patch('apps.orders.signals.send_order_confirmation.delay', return_value=None)
-        self._delay_patcher.start()
-        self.addCleanup(self._delay_patcher.stop)
 
         self.payment = Payment.objects.create(
             order=self.order,

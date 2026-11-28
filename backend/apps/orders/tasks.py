@@ -45,11 +45,9 @@ def send_order_confirmation(self, order_id):
         logger.error(f"Order {order_id} not found for confirmation email")
         return "order not found"
 
-    ok, msg = EmailService.send_order_confirmation(order)
-    if ok:
-        logger.info(f"Order confirmation email sent for order {order_id}")
-        return "sent"
-    raise Exception(msg)
+    from apps.core.transactional_email import deliver, queue
+
+    return deliver(queue("order_confirmation", order.pk).pk)
 
 
 @shared_task(bind=True, max_retries=3, default_retry_delay=60, autoretry_for=(Exception,), retry_backoff=True)
@@ -61,17 +59,9 @@ def send_payment_confirmation(self, order_id):
         logger.error(f"Order {order_id} not found for payment confirmation")
         return "order not found"
 
-    from apps.orders.invoice import save_invoice_pdf
-    invoice = save_invoice_pdf(order)
+    from apps.core.transactional_email import deliver, queue
 
-    ok, msg = EmailService.send_payment_confirmation(order, invoice)
-    if ok:
-        if invoice:
-            invoice.sent_at = timezone.now()
-            invoice.save(update_fields=['sent_at'])
-        logger.info(f"Payment confirmation email sent for order {order_id}")
-        return "sent"
-    raise Exception(msg)
+    return deliver(queue("payment_confirmation", order.pk).pk)
 
 
 @shared_task(bind=True, max_retries=3, default_retry_delay=60, autoretry_for=(Exception,), retry_backoff=True)
@@ -83,11 +73,9 @@ def send_order_shipped(self, order_id):
         logger.error(f"Order {order_id} not found for shipped notification")
         return "order not found"
 
-    ok, msg = EmailService.send_order_shipped(order)
-    if ok:
-        logger.info(f"Shipped notification email sent for order {order_id}")
-        return "sent"
-    raise Exception(msg)
+    from apps.core.transactional_email import deliver, queue
+
+    return deliver(queue("order_shipped", order.pk).pk)
 
 
 @shared_task(bind=True, max_retries=3, default_retry_delay=60, autoretry_for=(Exception,), retry_backoff=True)
@@ -99,11 +87,9 @@ def send_order_delivered(self, order_id):
         logger.error(f"Order {order_id} not found for delivered notification")
         return "order not found"
 
-    ok, msg = EmailService.send_order_delivered(order)
-    if ok:
-        logger.info(f"Delivered notification email sent for order {order_id}")
-        return "sent"
-    raise Exception(msg)
+    from apps.core.transactional_email import deliver, queue
+
+    return deliver(queue("order_delivered", order.pk).pk)
 
 
 # ==================== REVIEW REQUEST TASKS ====================

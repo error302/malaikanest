@@ -236,6 +236,12 @@ class SignUpView(View):
             )
 
         user = form.create_user()
+        from .services import AuthService
+
+        try:
+            AuthService.start_email_verification(user)
+        except Exception:
+            logger.warning("Could not request verification for the new storefront account")
         guest_key = request.session.session_key
         auth_login(request, user, backend="django.contrib.auth.backends.ModelBackend")
         if guest_key:
@@ -421,23 +427,46 @@ class ResetPasswordView(View):
         return redirect("storefront:signin")
 
 
+@method_decorator(never_cache, name="dispatch")
 class VerifyEmailView(View):
-    """Landing page for the verification link in welcome emails."""
-
     template_name = "storefront/verify_email.html"
 
     def get(self, request):
-        token = request.GET.get("token", "")
-        verified = False
-        error = None
-        if token:
-            from .services import AuthService
+        legacy_token = request.GET.get("token", "")
+        if legacy_token and len(legacy_token) <= 64:
+            request.session["email_verification_link"] = legacy_token
+            return redirect("storefront:verify_email")
+        context = {"legacy_token": bool(request.session.get("email_verification_link"))}
+        return self._render(request, context)
 
+    def post(self, request):
+        from .services import AuthService
+
+        token = request.POST.get("token") or request.session.pop("email_verification_link", "")
+        try:
+            AuthService.verify_email(token)
+        except ValueError as exc:
+            return self._render(request, {"error": str(exc)}, status=400)
+        return self._render(request, {"verified": True})
+
+    def _render(self, request, context, status=200):
+        response = render(request, self.template_name, context, status=status)
+        response["Referrer-Policy"] = "same-origin"
+        response["X-Robots-Tag"] = "noindex, nofollow"
+        return response
+
+
+@method_decorator(never_cache, name="dispatch")
+class ResendStorefrontVerificationView(LoginRequiredMixin, View):
+    login_url = reverse_lazy("storefront:signin")
+
+    def post(self, request):
+        from .services import AuthService
+
+        if cache.add(f"storefront-email-resend:{request.user.pk}", 1, timeout=120):
             try:
-                AuthService.verify_email(token)
-                verified = True
-            except ValueError as exc:
-                error = str(exc)
-        else:
-            error = "This verification link is missing its token."
-        return render(request, self.template_name, {"verified": verified, "error": error})
+                AuthService.resend_verification_email(request.user.email)
+            except Exception:
+                logger.warning("Could not send a storefront verification email")
+        messages.info(request, "If your address still needs verification, check your inbox for the link.")
+        return redirect("storefront:account")

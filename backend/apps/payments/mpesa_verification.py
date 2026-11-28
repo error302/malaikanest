@@ -214,6 +214,9 @@ def verify_payment(payment_id):
                     Order.STATUS_PENDING, Order.STATUS_INITIATED, Order.STATUS_PAYMENT_FAILED,
                 }:
                     OrderService.cancel_order(order)
+                    from apps.core.transactional_email import queue
+
+                    queue("payment_failed", order.pk)
                 return current.status
 
         current.mpesa_query_lease_until = None
@@ -295,3 +298,6 @@ def finish_confirmed(payment, order, data):
     ])
     if payment.mpesa_issue != "order_closed":
         OrderService.settle_verified_payment(order)
+        from apps.core.transactional_email import queue
+
+        queue("payment_confirmation", order.pk)
