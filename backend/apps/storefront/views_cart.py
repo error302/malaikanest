@@ -338,5 +338,5 @@ class UpdateDeliveryRegionView(View):
             cart = get_or_create_cart(request)
             cart.delivery_region = region
             cart.save(update_fields=["delivery_region"])
-            messages.success(request, f"Delivery region updated to {cart.get_delivery_region_display()}.")
+            messages.success(request, "Delivery estimate updated.")
         return redirect("storefront:cart")
