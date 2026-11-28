@@ -3,7 +3,7 @@
 from django.template.loader import render_to_string
 from django.test import SimpleTestCase
 
-LOGO_URL = "https://malaikanest.com/static/img/logo.png"
+LOGO_URL = "https://malaikanest.com/static/storefront/logo-email.png"
 
 class SafeObject:
     """Renders any template lookup as an empty string without raising."""
@@ -46,6 +46,13 @@ class EmailBrandingTests(SimpleTestCase):
                 html = render_to_string(f"emails/{name}", CONTEXT)
                 self.assertIn(LOGO_URL, html)
                 self.assertIn('alt="Malaika Nest"', html)
+
+    def test_footer_uses_the_mombasa_business_location(self):
+        for name in TEMPLATES:
+            with self.subTest(template=name):
+                html = render_to_string(f"emails/{name}", CONTEXT)
+                self.assertIn("Likoni, Mombasa, Kenya", html)
+                self.assertNotIn("Nairobi, Kenya", html)
 
     def test_no_broken_or_placeholder_logo_urls(self):
         for name in TEMPLATES:
