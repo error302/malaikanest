@@ -248,6 +248,13 @@ class CartViewSet(viewsets.ViewSet):
     def checkout(self, request):
         from .services import OrderService
 
+        pm = (request.data.get("payment_method") or "").strip().lower()
+        if pm == "pesapal":
+            return Response(
+                {"detail": "Choose M-Pesa STK or PayPal."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         is_guest = request.data.get("is_guest", False)
         guest_email = request.data.get("guest_email")
         guest_phone = request.data.get("guest_phone")
@@ -315,7 +322,6 @@ class CartViewSet(viewsets.ViewSet):
                     notes=notes,
                 )
                 # Persist payment method + Till code (if supplied) for admin visibility
-                pm = (request.data.get("payment_method") or "").strip().lower()
                 if pm in dict(Order.PAYMENT_METHODS):
                     order.payment_method = pm
                     till_code = (request.data.get("mpesa_receipt_number") or request.data.get("till_code") or "").strip().upper()
@@ -356,7 +362,6 @@ class CartViewSet(viewsets.ViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         Cart.objects.filter(pk=cart.pk).update(delivery_region=delivery_region)
-        pm = (request.data.get("payment_method") or "").strip().lower()
         till_code = (request.data.get("mpesa_receipt_number") or request.data.get("till_code") or "").strip().upper()
         # Basic Till code format check — admin will verify against SMS
         if pm == "till" and till_code and not __import__("re").match(r"^[A-Z0-9]{10}$", till_code):

@@ -15,9 +15,6 @@ from .views import (
     PayPalCallbackView,
     PayPalCaptureView,
     PayPalInitiateView,
-    PesapalCallbackView,
-    PesapalInitiateView,
-    PesapalIPNView,
 )
 
 urlpatterns = [
@@ -34,9 +31,6 @@ urlpatterns = [
     path('paypal/capture/', PayPalCaptureView.as_view(), name='paypal_capture'),
     path('paypal/callback/', PayPalCallbackView.as_view(), name='paypal_callback'),
     path('card/callback/', CardCallbackView.as_view(), name='card_callback'),
-    path('pesapal/initiate/', PesapalInitiateView.as_view(), name='pesapal_initiate'),
-    path('pesapal/callback/', PesapalCallbackView.as_view(), name='pesapal_callback'),
-    path('pesapal/ipn/', PesapalIPNView.as_view(), name='pesapal_ipn'),
     path('admin/mpesa/', AdminMpesaPaymentsView.as_view(), name='admin_mpesa_payments'),
     path('admin/reconcile/', AdminReconcilePaymentsView.as_view(), name='admin_reconcile_payments'),
     path('admin/reconcile/candidates/', AdminReconcileCandidatesView.as_view(), name='admin_reconcile_candidates'),
