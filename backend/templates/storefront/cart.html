@@ -1,7 +1,13 @@
 {% extends "storefront/base.html" %}
-{% load cloudinary_tags %}
+{% load cloudinary_tags static %}
 
 {% block title %}Shopping bag · Malaika Nest{% endblock %}
+
+{% block extra_head %}
+{{ block.super }}
+<link rel="stylesheet" href="{% static 'storefront/cart.css' %}">
+<script src="{% static 'storefront/cart.js' %}" defer></script>
+{% endblock %}
 
 {% block content %}
 <div class="nest-cart-page shop-frame coast-page">
@@ -133,9 +139,9 @@
       </div>
 
       <!-- Order Summary Card (Col 4) -->
-      <div class="lg:col-span-4 space-y-6">
-        <div class="bg-white rounded-3xl border border-[#EADBCE] p-6 shadow-sm space-y-6">
-          <h2 class="font-serif text-xl font-bold text-[#2C1810] border-b border-[#EADBCE] pb-4">
+      <div class="lg:col-span-4 min-w-0 space-y-6">
+        <div class="cart-summary-card bg-white rounded-3xl border border-[#EADBCE] shadow-sm">
+          <h2 class="font-serif text-xl font-bold text-[#2C1810] border-b border-[#EADBCE] pb-3">
             Order Summary
           </h2>
 
@@ -148,30 +154,26 @@
           <!-- Delivery Region Selector -->
           <div class="space-y-2 pt-2 border-t border-[#EADBCE]">
             <label for="delivery_region_select" class="text-xs font-bold uppercase tracking-wider text-stone-600 block">
-              Delivery Destination:
+              Delivery or pickup
             </label>
             <form action="{% url 'storefront:cart_region' %}" method="post" id="regionForm">
               {% csrf_token %}
               <select 
-                name="delivery_region" 
-                id="delivery_region_select" 
-                onchange="document.getElementById('regionForm').submit()"
-                class="w-full bg-[#FAF7F2] border border-[#EADBCE] rounded-xl px-3 py-3 text-base sm:text-sm font-medium text-[#2C1810] focus:outline-none focus:border-[#8B6914] min-h-[48px]"
+                name="delivery_region"
+                id="delivery_region_select"
+                {% if cart.delivery_region == 'mombasa_pickup' %}aria-describedby="cart-pickup-location"{% endif %}
+                class="cart-delivery-select bg-[#FAF7F2] border border-[#EADBCE] rounded-xl px-3 font-medium text-[#2C1810]"
               >
-                <option value="mombasa_pickup" {% if cart.delivery_region == 'mombasa_pickup' %}selected{% endif %}>
-                  Store Pick-up (Tawakal Toto Wear, Likoni) — FREE
-                </option>
-                <option value="mombasa" {% if cart.delivery_region == 'mombasa' %}selected{% endif %}>
-                  Mombasa Delivery — {% if free_shipping_qualified %}FREE{% else %}KES 150{% endif %}
-                </option>
-                <option value="nairobi" {% if cart.delivery_region == 'nairobi' %}selected{% endif %}>
-                  Nairobi (1–2 Days) — {% if free_shipping_qualified %}FREE{% else %}KES 300{% endif %}
-                </option>
-                <option value="upcountry" {% if cart.delivery_region == 'upcountry' %}selected{% endif %}>
-                  Upcountry Kenya (2–3 Days) — {% if free_shipping_qualified %}FREE{% else %}KES 500{% endif %}
-                </option>
+                <option value="mombasa_pickup" {% if cart.delivery_region == 'mombasa_pickup' %}selected{% endif %}>Pickup in Likoni</option>
+                <option value="mombasa" {% if cart.delivery_region == 'mombasa' %}selected{% endif %}>Mombasa delivery</option>
+                <option value="nairobi" {% if cart.delivery_region == 'nairobi' %}selected{% endif %}>Nairobi · 1–2 days</option>
+                <option value="upcountry" {% if cart.delivery_region == 'upcountry' %}selected{% endif %}>Upcountry · 2–3 days</option>
               </select>
+              <noscript><button type="submit" class="coast-button coast-button-outline">Update estimate</button></noscript>
             </form>
+            {% if cart.delivery_region == 'mombasa_pickup' %}
+              <p id="cart-pickup-location" class="text-xs text-stone-600">Tawakal Toto Shop, Likoni</p>
+            {% endif %}
             
             <div class="flex items-center justify-between text-sm pt-1">
               <span class="text-stone-600">Estimated Delivery</span>
@@ -187,10 +189,8 @@
 
           <!-- Coupon Code Section -->
           <div class="pt-2 border-t border-[#EADBCE] space-y-3">
-            <label for="coupon-code" class="text-xs font-bold uppercase tracking-wider text-stone-600 block">
-              Promo / Gift Coupon:
-            </label>
             {% if cart.coupon %}
+              <p class="text-xs font-bold uppercase tracking-wider text-stone-600">Promo or gift code</p>
               <div class="flex items-center justify-between bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-xs">
                 <div class="flex items-center gap-2">
                   <span class="font-bold text-emerald-800">{{ cart.coupon.code }}</span>
@@ -202,15 +202,17 @@
                 </form>
               </div>
             {% else %}
-              <form action="{% url 'storefront:cart_apply_coupon' %}" method="post" class="flex gap-2">
+              <label for="coupon-code" class="text-xs font-bold uppercase tracking-wider text-stone-600 block">Promo or gift code</label>
+              <form action="{% url 'storefront:cart_apply_coupon' %}" method="post" class="cart-coupon-form">
                 {% csrf_token %}
                 <input 
                   type="text" 
                   id="coupon-code"
                   name="code" 
-                  aria-label="Coupon code"
-                  placeholder="Enter coupon code" 
-                  class="flex-1 bg-[#FAF7F2] border border-[#EADBCE] rounded-xl px-3 py-2 text-xs uppercase focus:outline-none focus:border-[#8B6914]"
+                  placeholder="Enter code"
+                  autocapitalize="characters"
+                  spellcheck="false"
+                  class="bg-[#FAF7F2] border border-[#EADBCE] rounded-xl px-3"
                 >
                 <button type="submit" class="px-4 py-2 rounded-xl bg-[#2C1810] text-[#F4EBE1] text-xs font-semibold hover:bg-black transition-colors">
                   Apply
@@ -253,7 +255,6 @@
             <div class="flex items-center justify-center gap-2 text-[10px] font-bold text-stone-600">
               <span class="px-2 py-1 bg-stone-100 rounded border border-stone-200">M-PESA STK</span>
               <span class="px-2 py-1 bg-stone-100 rounded border border-stone-200">PAYPAL</span>
-              <span class="px-2 py-1 bg-stone-100 rounded border border-stone-200">BUY GOODS</span>
             </div>
           </div>
         </div>
