@@ -1,0 +1,52 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Order collection · Malaika Nest Store Manager</title>
+  <link rel="stylesheet" href="{% static 'storefront/receipt-verify.css' %}">
+</head>
+<body>
+  <main>
+    <a href="{% url 'storefront:admin-dashboard' %}">Store Manager</a>
+    <h1>Order collection</h1>
+    {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+    {% if notice %}<p role="status">{{ notice }}</p>{% endif %}
+    <form method="get">
+      <label for="order">Order reference</label>
+      <input id="order" name="order" value="{{ order.receipt_number }}" required>
+      <button type="submit">Find pickup order</button>
+    </form>
+    {% if order %}
+      <h2>{{ order.receipt_number }}</h2>
+      <p>{% if verified %}Verified payment · KES {{ order.total|floatformat:"2g" }}{% else %}Payment needs review{% endif %}</p>
+      <ul>
+        {% for item in order.items.all %}<li>{{ item.quantity }} × {{ item.product_name|default:item.product.name }}</li>{% endfor %}
+      </ul>
+      {% if pickup.consumed_at %}
+        <p><strong>Collected</strong> · {{ pickup.consumed_at|date:"d M Y, H:i" }}</p>
+      {% elif pickup and verified %}
+        <p><strong>Ready for collection</strong></p>
+        {% if can_release %}
+          <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="order" value="{{ order.receipt_number }}">
+            <input type="hidden" name="action" value="release">
+            <label for="code">Customer’s pickup code</label>
+            <input id="code" name="code" required maxlength="32" autocomplete="off">
+            <button type="submit">Verify code and record collection</button>
+          </form>
+        {% endif %}
+      {% elif verified and can_prepare %}
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="order" value="{{ order.receipt_number }}">
+          <input type="hidden" name="action" value="prepare">
+          <button type="submit">Mark ready for collection</button>
+        </form>
+      {% endif %}
+    {% endif %}
+  </main>
+</body>
+</html>
