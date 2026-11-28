@@ -13,7 +13,7 @@
   const selection = document.getElementById("pdp-selected");
   const whatsapp = document.querySelector("[data-pdp-whatsapp]");
   const galleries = document.getElementById("pdp-variant-galleries");
-  const productName = image?.parentElement.dataset.pdpName;
+  const productName = image?.closest("[data-pdp-name]")?.dataset.pdpName;
   const variantPhotos = new Map(JSON.parse(galleries?.textContent || "[]").map(({id, photos}) => [id, photos]));
   const whatsappBase = whatsapp ? new URL(whatsapp.href) : null;
   let currentVariant;
@@ -75,7 +75,7 @@
     noPhoto.hidden = Boolean(url);
     if (url) {
       image.src = url;
-      image.alt = productName + " — " + label;
+      image.alt = [productName, label].filter(Boolean).join(" — ");
     } else {
       image.removeAttribute("src");
       noPhoto.textContent = "Photo unavailable for this option";

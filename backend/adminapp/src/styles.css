@@ -72,11 +72,23 @@ body {
   overflow-y: auto;
 }
 .side .brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   color: #fff;
   font-weight: 800;
   font-size: 21px;
   letter-spacing: -0.04em;
   padding: 0 10px 18px;
+}
+.side .brand img {
+  width: 42px;
+  height: 48px;
+  flex: none;
+  object-fit: contain;
+  padding: 3px;
+  background: #fff8ef;
+  border-radius: 9px;
 }
 .side .brand small { display: block; font-weight: 500; font-size: 12px; color: #b8c6d8; margin-top: 3px; }
 .side button,

@@ -315,10 +315,7 @@ class AccountHomeView(LoginRequiredMixin, View):
 
 
 # ── Customer self-service password reset ────────────────────────────────────
-# Customers reset their own password with the emailed 6-digit code or link —
-# no support contact needed. Backed by the same AuthService the API uses
-# (6-digit code, 15-minute expiry, single use), with cache-based throttles so
-# the short code can't be brute-forced from these pages either.
+# Customers reset their own password using a time-limited, single-use email link.
 
 
 def _throttled(request, bucket: str, limit: int, seconds: int) -> bool:
@@ -360,17 +357,13 @@ class ForgotPasswordView(View):
         if form.is_valid():
             from .services import AuthService
 
-            try:
-                AuthService.request_password_reset(form.cleaned_data["email"])
-            except RuntimeError as exc:
-                form.add_error(None, str(exc))
-            else:
-                return render(request, self.template_name, {"sent": True, "email": form.cleaned_data["email"]})
+            AuthService.request_password_reset(form.cleaned_data["email"])
+            return render(request, self.template_name, {"sent": True, "email": form.cleaned_data["email"]})
         return render(request, self.template_name, {"form": form}, status=400)
 
 
 class ResetPasswordForm(forms.Form):
-    token = forms.CharField(widget=forms.HiddenInput())
+    token = forms.CharField(max_length=92, widget=forms.HiddenInput())
     new_password1 = forms.CharField(
         label="New password",
         strip=False,
@@ -393,27 +386,31 @@ class ResetPasswordForm(forms.Form):
         return cleaned
 
 
+@method_decorator(never_cache, name="dispatch")
 class ResetPasswordView(View):
-    """Set a new password using the emailed 6-digit code (or emailed link)."""
+    """Set a new password using a customer recovery link."""
 
     template_name = "storefront/reset_password.html"
 
     def get(self, request):
         if request.user.is_authenticated:
             return redirect("storefront:account")
-        return render(request, self.template_name, {"form": ResetPasswordForm(initial={"token": request.GET.get("token", "")})})
+        if "token" in request.GET:
+            return redirect("storefront:reset_password")
+        return self._render(request, ResetPasswordForm())
+
+    def _render(self, request, form, status=200, throttled=False):
+        response = render(request, self.template_name, {"form": form, "throttled": throttled}, status=status)
+        response["Referrer-Policy"] = "same-origin"
+        response["X-Robots-Tag"] = "noindex, nofollow"
+        return response
 
     def post(self, request):
         if _throttled(request, "customer-pwconfirm", limit=10, seconds=3600):
-            return render(
-                request,
-                self.template_name,
-                {"form": ResetPasswordForm(request.POST), "throttled": True},
-                status=429,
-            )
+            return self._render(request, ResetPasswordForm(), status=429, throttled=True)
         form = ResetPasswordForm(request.POST)
         if not form.is_valid():
-            return render(request, self.template_name, {"form": form}, status=400)
+            return self._render(request, form, status=400)
 
         from .services import AuthService
 
@@ -421,7 +418,7 @@ class ResetPasswordView(View):
             AuthService.confirm_password_reset(form.cleaned_data["token"], form.cleaned_data["new_password1"])
         except ValueError as exc:
             form.add_error("token", str(exc))
-            return render(request, self.template_name, {"form": form}, status=400)
+            return self._render(request, form, status=400)
 
         messages.success(request, "Password updated. Sign in with your new password.")
         return redirect("storefront:signin")

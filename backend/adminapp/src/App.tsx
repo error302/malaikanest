@@ -66,7 +66,10 @@ export function App() {
     <a className="skip-link" href="#manager-content">Skip to content</a>
     <div className="shell">
       <aside className="side">
-        <div className="brand">Malaika Nest<small>Store manager</small></div>
+        <div className="brand">
+          <img src="/static/nest-home/original-malaika-logo.webp" alt="" width={42} height={48} />
+          <div>Malaika Nest<small>Store manager</small></div>
+        </div>
         <button className="menu-toggle" aria-expanded={menu} aria-controls="manager-navigation" onClick={() => setMenu(!menu)}>{menu ? "Close menu" : "Menu"}</button>
         <nav id="manager-navigation" aria-label="Store management" className={menu ? "manager-navigation open" : "manager-navigation"}>
           {Object.entries(views).filter(([key]) => key !== "products/new").map(([key, label]) => <a key={key} href={`#${key}`} aria-current={view === key || (key === "products" && view === "products/new") ? "page" : undefined} onClick={() => setMenu(false)}>{label}</a>)}

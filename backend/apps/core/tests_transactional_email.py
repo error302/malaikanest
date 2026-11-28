@@ -67,6 +67,47 @@ class TransactionalEmailTests(TestCase):
         self.assertCountEqual(process_due(), ["failed", "sent"])
         self.assertEqual(len(mail.outbox), 1)
 
+    def test_password_recovery_uses_a_single_use_signed_link_and_revokes_sessions(self):
+        self.user.is_email_verified = True
+        self.user.save(update_fields=["is_email_verified"])
+        AuthService.request_password_reset(self.user.email)
+        AuthService.request_password_reset(self.user.email)
+        self.assertEqual(TransactionalEmail.objects.filter(kind="password_reset").count(), 1)
+        self.assertEqual(process_due(), ["sent"])
+        message, = mail.outbox
+        token = re.search(r"/account/reset/#([A-Za-z0-9_.-]+)", message.body)[1]
+        self.user.refresh_from_db()
+        self.assertNotEqual(self.user.password_reset_token, token)
+        version = self.user.token_version
+        client = Client(enforce_csrf_checks=True)
+        path = reverse("storefront:reset_password")
+        self.assertEqual(client.get(path).status_code, 200)
+        csrf = client.cookies["csrftoken"].value
+        new_password = "Sample-customer-phrase-4820"
+        payload = {
+            "token": token, "new_password1": new_password, "new_password2": new_password,
+            "csrfmiddlewaretoken": csrf,
+        }
+        self.assertEqual(client.post(path, payload).status_code, 302)
+        self.assertEqual(client.post(path, payload).status_code, 400)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password(new_password))
+        self.assertEqual(self.user.token_version, version + 1)
+        self.assertIsNone(self.user.password_reset_token)
+        self.assertEqual(process_due(), ["sent"])
+        self.assertEqual(len(mail.outbox), 2)
+
+    def test_staff_and_old_short_codes_are_excluded_from_customer_reset(self):
+        User = get_user_model()
+        staff = User.objects.create_superuser("mfa-owner@example.test", "+254701000779")
+        AuthService.request_password_reset(staff.email)
+        self.assertFalse(TransactionalEmail.objects.exists())
+        self.user.password_reset_token = "123456"
+        self.user.password_reset_expires = timezone.now() + timedelta(minutes=15)
+        self.user.save(update_fields=["password_reset_token", "password_reset_expires"])
+        with self.assertRaises(ValueError):
+            AuthService.confirm_password_reset("123456", "A different passphrase 42")
+
     def test_order_creation_queues_once_and_unpaid_order_cannot_send_paid_receipt(self):
         order = Order.objects.create(user=self.user, total=550)
         event = queue("order_confirmation", order.pk)
