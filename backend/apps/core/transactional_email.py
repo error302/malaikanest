@@ -25,7 +25,10 @@ ORDER_MESSAGES = {
 
 
 def queue(kind, object_id, *, generation=None):
-    if kind not in {*ORDER_MESSAGES, "verification", "welcome", "order_confirmation", "payment_confirmation"}:
+    if kind not in {
+        *ORDER_MESSAGES, "verification", "welcome", "password_reset", "password_changed",
+        "order_confirmation", "payment_confirmation",
+    }:
         raise ValueError("Unknown transactional email kind")
     key = f"{kind}:{object_id}"
     if generation:
@@ -58,6 +61,29 @@ def _send(event):
         return EmailService.send_verification(
             user.email, f"https://malaikanest.com/verify-email/#{token}", user.first_name,
         )
+    if kind == "password_reset":
+        from apps.accounts.services import AuthService
+
+        generation = event.event_key.rpartition(":")[2]
+        user = get_user_model().objects.filter(
+            pk=event.object_id, is_active=True, role=get_user_model().ROLE_CUSTOMER, is_staff=False, is_superuser=False,
+            password_reset_token=generation, password_reset_expires__gt=timezone.now(),
+        ).first()
+        if user is None:
+            return False, "record_unavailable"
+        token = AuthService.password_reset_link_token(user)
+        return EmailService.send_password_reset(user.email, f"https://malaikanest.com/account/reset/#{token}")
+    if kind == "password_changed":
+        user = get_user_model().objects.filter(pk=event.object_id, is_active=True, is_email_verified=True).first()
+        if user is None:
+            return False, "record_unavailable"
+        context = {
+            "title": "Your Malaika Nest password was changed",
+            "description": "Your previous sign-in sessions have ended. If you did not make this change, reset your password or contact us right away.",
+            "action_label": "Get help with your account",
+            "action_url": "https://malaikanest.com/contact/",
+        }
+        return _send_message(event, user.email, context)
     if kind == "welcome":
         user = get_user_model().objects.filter(pk=event.object_id, is_email_verified=True, is_active=True).first()
         if user is None:

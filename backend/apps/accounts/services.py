@@ -1,61 +1,16 @@
-from django.conf import settings
-from django.db import transaction
-from django.utils.crypto import constant_time_compare, salted_hmac
-from django.utils import timezone
-from django.utils.crypto import get_random_string
-import logging
 import re
 import secrets
-from urllib.parse import urlencode
 
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.utils import timezone
+from django.utils.crypto import constant_time_compare, salted_hmac
 from rest_framework import serializers as drf_serializers
 
 from .models import User
 from .serializers import RegisterSerializer
 from .security import log_auth_event
-from .authentication import invalidate_all_user_tokens
-
-logger = logging.getLogger("apps.accounts")
-
-
-def _ensure_aware(dt):
-    if not dt:
-        return dt
-    return timezone.make_aware(dt, timezone.get_current_timezone()) if timezone.is_naive(dt) else dt
-
-
-def _get_frontend_origin():
-    candidates = [
-        getattr(settings, "FRONTEND_URL", ""),
-        getattr(settings, "SITE_URL", ""),
-        *(getattr(settings, "CORS_ALLOWED_ORIGINS", []) or []),
-    ]
-
-    allowed_hosts = [host for host in getattr(settings, "ALLOWED_HOSTS", []) if host and host not in {"*", "localhost", "127.0.0.1"}]
-    if allowed_hosts:
-        candidates.append(f"https://{allowed_hosts[0]}")
-
-    for candidate in candidates:
-        value = (candidate or "").strip().rstrip("/")
-        if not value:
-            continue
-        # Never email links to a dev machine — a localhost CORS entry used to
-        # win the candidate order and every emailed link 404'd for customers.
-        if "localhost" in value or "127.0.0.1" in value or "0.0.0.0" in value:
-            continue
-        if value.startswith(("http://", "https://")):
-            return value
-        if "." in value:
-            return f"https://{value.lstrip('/')}"
-
-    return "https://malaikanest.com"
-
-
-def _build_frontend_url(path, **params):
-    origin = _get_frontend_origin()
-    clean_path = "/" + str(path or "").lstrip("/")
-    query = urlencode({key: value for key, value in params.items() if value})
-    return f"{origin}{clean_path}" + (f"?{query}" if query else "")
 
 
 class AuthService:
@@ -166,75 +121,68 @@ class AuthService:
         return True
 
     @staticmethod
-    def is_email_configured():
-        if getattr(settings, "EMAIL_BACKEND", None) == "django.core.mail.backends.console.EmailBackend":
-            return True
-        return all([
-            getattr(settings, "EMAIL_HOST", None),
-            getattr(settings, "EMAIL_HOST_USER", None),
-            getattr(settings, "EMAIL_HOST_PASSWORD", None),
-            getattr(settings, "DEFAULT_FROM_EMAIL", None),
-        ])
+    def password_reset_link_token(user):
+        generation = user.password_reset_token
+        payload = f"{user.pk}:{user.email}:{user.password}:{user.token_version}:{generation}"
+        signature = salted_hmac("malaika.password-reset", payload, algorithm="sha256").hexdigest()
+        return f"{generation}.{signature}"
 
     @staticmethod
     def request_password_reset(email):
-        if not AuthService.is_email_configured():
-            logger.error("Email not configured.")
-            raise RuntimeError("Password reset is not configured. Please contact support.")
+        from apps.core.transactional_email import queue
 
-        if not email:
+        if not isinstance(email, str) or not email.strip():
             raise ValueError("Email is required")
-
-        try:
-            user = User.objects.get(email=email, is_staff=False)
-        except User.DoesNotExist:
-            return True
-
-        # 6-digit OTP code. The same code works via the email link or typed
-        # into the reset form, so customers can reset from any device.
-        import secrets
-        token = f"{secrets.randbelow(1000000):06d}"
-        user.password_reset_token = token
-        user.password_reset_expires = timezone.now() + timezone.timedelta(minutes=15)
-        user.save()
-
-        # Server-rendered reset page (the Next.js route this used to point at
-        # is not part of the lean production deployment).
-        reset_url = _build_frontend_url("account/reset/", token=token)
-
-        from apps.core.email_service import EmailService
-        ok, msg = EmailService.send_password_reset(email, reset_url, code=token)
-        if not ok:
-            logger.error("Failed to send password reset email: %s", msg)
-            raise RuntimeError("Failed to send reset email. Please try again later.")
-
+        with transaction.atomic():
+            user = User.objects.select_for_update().filter(
+                email__iexact=email.strip(), is_active=True, role=User.ROLE_CUSTOMER,
+                is_staff=False, is_superuser=False,
+            ).first()
+            if user is None:
+                return True
+            now = timezone.now()
+            if user.password_reset_expires and user.password_reset_expires > now + timezone.timedelta(minutes=13):
+                return True
+            generation = "r2." + secrets.token_urlsafe(18)
+            user.password_reset_token = generation
+            user.password_reset_expires = now + timezone.timedelta(minutes=15)
+            user.save(update_fields=["password_reset_token", "password_reset_expires"])
+            queue("password_reset", user.pk, generation=generation)
         return True
 
     @staticmethod
     def confirm_password_reset(token, new_password):
-        if not token or not new_password:
-            raise ValueError("Token and new password are required")
-
-        user = User.objects.filter(password_reset_token=token, is_staff=False).order_by('pk').first()
-        if user is None:
-            raise ValueError("Invalid token")
-
-        expires_at = _ensure_aware(user.password_reset_expires)
-        if not expires_at or expires_at < timezone.now():
-            raise ValueError("Token has expired")
-
+        from apps.core.transactional_email import queue
         from .serializers import validate_password_strength
-        try:
-            validate_password_strength(new_password)
-        except Exception as e:
-            raise ValueError(str(e))
 
-        user.set_password(new_password)
-        user.password_reset_token = None
-        user.password_reset_expires = None
-        user.save()
+        invalid = "This reset link is invalid or expired. Request a new link."
+        if not isinstance(token, str) or len(token) != 92:
+            raise ValueError(invalid)
+        if not isinstance(new_password, str) or not 8 <= len(new_password) <= 128:
+            raise ValueError("Choose a password between 8 and 128 characters.")
+        signed = re.fullmatch(r"(r2\.[A-Za-z0-9_-]{24})\.[a-f0-9]{64}", token)
+        if signed is None:
+            raise ValueError(invalid)
 
-        # Invalidate any outstanding refresh tokens (password reset = logout everywhere).
-        invalidate_all_user_tokens(user)
+        with transaction.atomic():
+            user = User.objects.select_for_update().filter(
+                password_reset_token=signed[1], password_reset_expires__gt=timezone.now(),
+                is_active=True, role=User.ROLE_CUSTOMER, is_staff=False, is_superuser=False,
+            ).first()
+            if not user or not constant_time_compare(AuthService.password_reset_link_token(user), token):
+                raise ValueError(invalid)
+            try:
+                validate_password_strength(new_password)
+                validate_password(new_password, user=user)
+            except drf_serializers.ValidationError as exc:
+                raise ValueError(str(exc.detail[0])) from exc
+            except ValidationError as exc:
+                raise ValueError(exc.messages[0]) from exc
 
+            user.set_password(new_password)
+            user.password_reset_token = None
+            user.password_reset_expires = None
+            user.token_version += 1
+            user.save(update_fields=["password", "password_reset_token", "password_reset_expires", "token_version"])
+            queue("password_changed", user.pk, generation=str(user.token_version))
         return True

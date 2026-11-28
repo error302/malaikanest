@@ -365,12 +365,10 @@ def password_reset_request_view(request):
 
     try:
         AuthService.request_password_reset(email)
-    except RuntimeError as exc:
-        return Response({"detail": str(exc)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
     except ValueError as exc:
         return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
-    return Response({"detail": "If the email exists, a reset link has been sent."})
+    return Response({"detail": "If the email is registered, a reset link will arrive shortly."})
 
 
 @api_view(["POST"])

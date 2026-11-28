@@ -70,11 +70,12 @@ verification.
 | Scope | Evidence | Status |
 | --- | --- | --- |
 | Checkout, guest access and PayPal capture | PR #280, VM a93b1c79. Live tracking and checkout loaded at 360, 768 and 1440 CSS pixels. Isolated PostgreSQL and declined-payment retry tests passed. | Live. Real payment authorization and capture still require an approved provider test. |
-| Private payment receipts and order administration | PR #281, VM cded6330. Synthetic private PDF and QR verification passed. Public verification page observed live. The staff order API rejects manual paid status and direct edits. | Live. Legacy Cloudinary URLs still require review and remediation. |
+| Private payment receipts and order administration | PR #281, VM cded6330. Synthetic private PDF and QR verification passed. Public verification page observed live. The staff order API rejects manual paid status and direct edits. | Live. A VM count found no legacy invoice paths in the database. A separate inventory of unreferenced Cloudinary assets remains open. |
 | Manual pickup authorization | PR #282, VM bebb0fd9. Store Manager and guest order tested with a synthetic paid pickup. PostgreSQL verified that two concurrent uses of one code produce one successful collection. The live collection route denied anonymous access. | Live. Pickup location is Likoni. Newly defined prepare and release permissions must be assigned to authorized staff who need them. |
-| MFA and staff roles | Local PostgreSQL tests cover password re-entry, one-time codes, session and staff JWT enforcement after enrolment. An isolated browser sign-in reached Store Manager only after a valid authenticator code. | Release candidate for staged enrolment. The production VM had two active staff accounts and zero confirmed devices before rollout. Staff must enrol on their own devices before enforcing MFA for everyone. |
+| MFA and staff roles | PR #285, VM a2b1b78f. PostgreSQL tests cover password re-entry, one-time codes, session and staff JWT enforcement after enrolment. An isolated browser sign-in reached Store Manager after a valid authenticator code. | Live for staged enrolment. The production VM had two active staff accounts and zero confirmed devices before rollout. Staff must enrol on their own devices before enforcing MFA for everyone. |
 | Transactional communications | PR #283, VM f99ac4af. Registration verification, once-only welcome, order received, verified payment, definitive payment failure, processing, dispatch, delivery and pickup use a durable queue. Production SMTP authentication passed without sending a message. Live confirmation layout fit 360, 768 and 1440 CSS pixels. | Live. Delivery to an approved inbox, provider-confirmed DKIM and bounce or complaint handling remain open. Public DNS had one SPF record and DMARC in monitoring mode. |
-| Product image dependency | Pillow 13.0.0 and JPEG, PNG and WebP decoder restriction. The isolated Pillow run passed 29 tests and GitHub checks passed for PR #284. | Release candidate until the VM version and health are verified. The Next.js frontend manifests need their own dependency review. |
+| Product image dependency | PR #284, VM f1dce9eb. Pillow 13.0.0 and JPEG, PNG and WebP decoder restriction. The isolated Pillow run passed 29 tests. The running container reported 13.0.0 and healthy. | Live. The remaining critical Dependabot findings at this point were in alternate Next.js manifests. |
+| Customer password recovery | Issued links are signed for the account, expire after 15 minutes, and can be consumed only once. The reset and session revocation commit together. The reset and confirmation emails use the queue. The superseded six-digit codes are rejected. | Release candidate. Synthetic recovery passed on PostgreSQL without sending production mail. |
 | Customer, catalogue and operations audit | Earlier related-product fix and checkout widths verified. A complete isolated PostgreSQL restore matched counts for products, orders, email events and migrations. | Full route and device sweep, authorised physical tests, monitoring, and a restore of a production backup in an isolated recovery environment remain open. |
 
 Production deployment backups were written on the VM and passed a complete
@@ -103,3 +104,14 @@ each active staff account enrols and verifies its recovery arrangements, enable
 that setting and verify the sign-in and recovery workflows. An unenrolled
 account cannot self-enrol under enforced mode. Provision it through the
 controlled staff recovery process.
+
+### Responsive browser evidence
+
+Chromium checked the pre-loved catalogue filter, blanket product page, sign-in,
+sign-up, tracking, email confirmation, checkout, and receipt verification at
+360, 768 and 1440 CSS pixels. Navigation and the filter worked, with no observed
+horizontal overflow on these checks. The blanket's Brown option showed its
+assigned photo. Its Pink option needs a verified product photo, so its gallery
+shows a placeholder. The sample PDF and isolated pickup browser test use
+synthetic data. Physical devices, carrier prompts and mail inbox delivery
+require their respective devices, provider approval or test inbox.
