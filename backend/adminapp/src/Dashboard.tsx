@@ -7,6 +7,39 @@ const paymentMethods: Record<string, string> = {
   mpesa: "M-Pesa", paypal: "PayPal", pesapal: "Pesapal", card: "Card",
 };
 
+function VerificationChecklist() {
+  return (
+    <div className="verify-checklist">
+      <h4>What to compare</h4>
+      <ul>
+        <li>
+          <strong>Customer</strong> — the name, phone and email must belong to the person in front of
+          you. A genuine QR code or PDF can be copied onto a fake receipt and handed to someone else.
+        </li>
+        <li>
+          <strong>Receipt number and amount</strong> — both must match the document exactly.
+        </li>
+        <li>
+          <strong>Fingerprint</strong> — the 16-character code printed on the receipt must be
+          identical.
+        </li>
+        <li>
+          <strong>Issued</strong> — a recent date and time, in East Africa time (EAT).
+        </li>
+        <li>
+          <strong>Order status</strong> — must be a paid status. <em>Refunded</em> or{" "}
+          <em>requires review</em> means stop and escalate to a finance administrator.
+        </li>
+      </ul>
+      <p className="verify-checklist-note">
+        <strong>A verified receipt is proof of payment only</strong> — not proof of the claim and not
+        authority to collect goods. Release an order only against the customer’s separate single-use
+        pickup code. If anything above does not match, do not release the order.
+      </p>
+    </div>
+  );
+}
+
 function ReceiptVerificationPanel() {
   const [code, setCode] = useState("");
   const [result, setResult] = useState<ReceiptVerification | null>(null);
@@ -41,6 +74,7 @@ function ReceiptVerificationPanel() {
         <h3 id="receipt-verify-title">Verify a receipt</h3>
       </div>
       <p>Check a receipt against the authoritative payment record. Verification is staff-only.</p>
+      <VerificationChecklist />
       <form className="verify-form" onSubmit={(event) => {
         event.preventDefault();
         void verify(code.trim());

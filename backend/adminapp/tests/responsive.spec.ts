@@ -161,3 +161,15 @@ test("payments display a long transaction on mobile and switch filters", async (
   await page.getByRole("button", { name: "Pending 0" }).click();
   await expect(page.getByText("No pending payments found.")).toBeVisible();
 });
+
+test("receipt verification keeps the comparison checklist and collection limit on screen", async ({ page }) => {
+  await mock(page);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/static/adminapp/#receipt-verification");
+  await expect(page.getByRole("heading", { name: "What to compare" })).toBeVisible();
+  const checklist = page.locator(".verify-checklist");
+  await expect(checklist).toContainText("must belong to the person in front of you");
+  await expect(checklist).toContainText("single-use pickup code");
+  await noOverflow(page);
+  await accessible(page);
+});
