@@ -9,7 +9,7 @@ from django.views import View
 from apps.core.utils import get_client_ip
 from apps.orders.invoice import has_completed_order_payment
 from apps.orders.models import Invoice, Order
-from apps.orders.receipts import receipt_download, token_digest
+from apps.orders.receipts import receipt_download, short_fingerprint, token_digest
 
 from .views_checkout import authorize_order_access
 
@@ -68,4 +68,6 @@ class ReceiptVerificationView(View):
             "result": "Verified payment",
             "receipt_number": invoice.invoice_number,
             "amount": invoice.receipt_amount,
+            "issued": invoice.receipt_issued_at,
+            "fingerprint": short_fingerprint(invoice.receipt_fingerprint) if invoice.receipt_fingerprint else "",
         })

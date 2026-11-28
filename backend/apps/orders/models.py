@@ -63,6 +63,10 @@ class Invoice(BaseModel):
     receipt_pdf = models.BinaryField(null=True, editable=False)
     receipt_token_hash = models.CharField(max_length=64, null=True, unique=True, editable=False)
     receipt_document_hash = models.CharField(max_length=64, blank=True, editable=False)
+    # SHA-256 of the canonical receipt facts (not the PDF bytes). Printed on the
+    # receipt so a customer can compare it with the authoritative value shown by
+    # the verification page. Never an authentication credential on its own.
+    receipt_fingerprint = models.CharField(max_length=64, null=True, blank=True, editable=False)
     receipt_issued_at = models.DateTimeField(null=True, editable=False)
     receipt_amount = models.DecimalField(max_digits=12, decimal_places=2, null=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
