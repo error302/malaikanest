@@ -1,0 +1,23 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pickup code · Malaika Nest</title>
+  <link rel="stylesheet" href="{% static 'storefront/receipt-verify.css' %}">
+</head>
+<body>
+  <main>
+    <a href="{% url 'storefront:order_status' order.receipt_number %}">Back to your order</a>
+    <h1>Your pickup code</h1>
+    <p>Order {{ order.receipt_number }}</p>
+    {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+    {% if code %}
+      <p>Show this code to staff at Tawakal Toto Shop in Likoni, Mombasa. It expires in 24 hours and can only be used once.</p>
+      <input aria-label="Your single-use pickup code" value="{{ code }}" readonly>
+      <p>Generating another code makes the previous code expire.</p>
+    {% endif %}
+  </main>
+</body>
+</html>

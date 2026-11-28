@@ -466,6 +466,7 @@ export interface Order {
   payment_status: string;
   mpesa_receipt_number?: string | null;
   delivery_region?: string | null;
+  collection_status?: "ready" | "collected" | "";
   items: OrderItem[];
   created_at: string;
 }

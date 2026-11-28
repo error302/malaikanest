@@ -14,7 +14,7 @@ from django.utils.crypto import constant_time_compare
 from django.views import View
 from django.utils.cache import add_never_cache_headers
 
-from apps.orders.models import Order, get_delivery_fee_for_region
+from apps.orders.models import Order, PickupCollection, get_delivery_fee_for_region
 from apps.orders.services import CheckoutInProgress, OrderService
 from apps.payments.models import Payment
 from apps.payments.services import PaymentService, StkInitiationUncertain, normalize_phone
@@ -425,6 +425,7 @@ class OrderStatusView(View):
             "order": order,
             "items": order.items.all(),
             "payment": payment,
+            "pickup": PickupCollection.objects.filter(order=order).first(),
             "payment_state": state,
             "can_retry": order.status == Order.STATUS_CANCELLED and order.inventory_restored and not order.paid_at,
             "is_paid": state == "confirmed",

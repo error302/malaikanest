@@ -225,7 +225,7 @@ class AdminUserViewSet(viewsets.ModelViewSet):
 class AdminOrderViewSet(viewsets.ReadOnlyModelViewSet):
     authentication_classes = [CookieJWTAuthentication, SessionAuthentication]
     queryset = (
-        Order.objects.all().select_related("user").prefetch_related("items__product")
+        Order.objects.all().select_related("user", "payment", "pickup_collection").prefetch_related("items__product")
     )
     serializer_class = AdminOrderSerializer
     permission_classes = [IsAdminUser]
@@ -260,6 +260,10 @@ class AdminOrderViewSet(viewsets.ReadOnlyModelViewSet):
                 except ValueError as exc:
                     return Response({"detail": str(exc)}, status=400)
             else:
+                if order.delivery_region in {"mombasa_pickup", "pickup"} and new_status in {
+                    Order.STATUS_SHIPPED, Order.STATUS_DELIVERED,
+                }:
+                    return Response({"detail": "Use the collection workflow for pickup orders."}, status=400)
                 if not has_completed_order_payment(order):
                     return Response({"detail": "Confirm the payment before changing fulfilment status."}, status=400)
                 ok, error = order.transition_to(new_status, save=True)
