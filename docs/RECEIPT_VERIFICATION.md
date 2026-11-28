@@ -30,7 +30,10 @@ valid by its printed codes.
 3. The endpoint resolves the hashed token against the private receipt record and
    only returns data when the order still has an authoritative completed payment.
 4. Compare the returned receipt number, amount, issued time, fingerprint, customer,
-   payment method and order status with the document presented.
+   payment method and order status with the document presented. The panel shows a
+   **What to compare** checklist next to the form so a less frequent staff member can
+   work through the same points in order, including the identity check (name, phone,
+   email) that catches a genuine receipt presented by the wrong person.
 5. "Refunded" or "requires review" means do not treat the receipt as a valid paid
    receipt. Escalate to a finance administrator; never override payment status.
 6. **Verification does not authorize collection.** Use the separate single-use
