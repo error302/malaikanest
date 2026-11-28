@@ -39,6 +39,14 @@
       </div>
     {% endif %}
     {% if is_paid %}<a href="{% url 'storefront:order_receipt' order.receipt_number %}" class="coast-button mt-4">Download payment receipt</a>{% endif %}
+    {% if pickup.consumed_at %}
+      <p class="mt-4"><strong>Collected</strong></p>
+    {% elif pickup and is_paid and not request.user.is_staff %}
+      <form method="post" action="{% url 'storefront:customer_pickup' order.receipt_number %}" class="mt-4">
+        {% csrf_token %}
+        <button type="submit" class="coast-button">Get my pickup code</button>
+      </form>
+    {% endif %}
     <a id="payment-retry" href="{% url 'storefront:checkout' %}" class="coast-button coast-button-mango mt-4" {% if not can_retry %}hidden{% endif %}>Return to checkout</a>
     <p id="payment-connection" class="mt-2 text-sm text-stone-700" role="status"></p>
 

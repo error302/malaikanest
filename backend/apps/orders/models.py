@@ -491,6 +491,26 @@ class Order(BaseModel):
         return self.customer_name
 
 
+class PickupCollection(BaseModel):
+    """Private pickup credential and staff custody history."""
+
+    order = models.OneToOneField(Order, on_delete=models.PROTECT, related_name="pickup_collection")
+    ready_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="prepared_pickups")
+    ready_at = models.DateTimeField()
+    code_hash = models.CharField(max_length=64, blank=True, editable=False)
+    code_expires_at = models.DateTimeField(null=True, editable=False)
+    consumed_at = models.DateTimeField(null=True, editable=False)
+    consumed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, related_name="completed_pickups",
+    )
+
+    class Meta:
+        permissions = (
+            ("prepare_pickup", "Can mark a paid pickup order ready"),
+            ("release_pickup", "Can verify a pickup code and release the order"),
+        )
+
+
 class OrderItem(BaseModel):
     order = models.ForeignKey(Order, related_name='items', on_delete=models.CASCADE, db_index=True)
     checkout_cart_item = models.ForeignKey(

@@ -862,6 +862,7 @@ class AdminOrderSerializer(serializers.ModelSerializer):
     customer_name = serializers.SerializerMethodField()
     order_number = serializers.CharField(source="receipt_number", read_only=True)
     payment_status = serializers.SerializerMethodField()
+    collection_status = serializers.SerializerMethodField()
     shipping_phone = serializers.SerializerMethodField()
     items = OrderItemSerializer(many=True, read_only=True)
 
@@ -877,6 +878,7 @@ class AdminOrderSerializer(serializers.ModelSerializer):
             "total",
             "status",
             "payment_status",
+            "collection_status",
             "delivery_region",
             "receipt_number",
             "shipping_phone",
@@ -907,6 +909,12 @@ class AdminOrderSerializer(serializers.ModelSerializer):
         if obj.status in {"payment_failed", "failed", "cancelled"}:
             return "failed"
         return "pending"
+
+    def get_collection_status(self, obj):
+        collection = getattr(obj, "pickup_collection", None)
+        if collection is None:
+            return ""
+        return "collected" if collection.consumed_at else "ready"
 
     def get_shipping_phone(self, obj):
         return obj.shipping_phone or obj.guest_phone or ""

@@ -63,3 +63,19 @@ Remaining scope includes private receipt storage and verification, legacy public
 receipt URLs, atomic collection authorization, MFA enrollment and enforcement,
 transactional email delivery and replay safety, and broader operational and UI
 verification.
+
+
+## Verified releases and remaining work
+
+| Scope | Evidence | Status |
+| --- | --- | --- |
+| Checkout, guest access and PayPal capture | PR #280, VM a93b1c79. Live tracking and checkout loaded at 360, 768 and 1440 CSS pixels. Isolated PostgreSQL and declined-payment retry tests passed. | Live. Real payment authorization and capture still require an approved provider test. |
+| Private payment receipts and order administration | PR #281, VM cded6330. Synthetic private PDF and QR verification passed. Public verification page observed live. The staff order API rejects manual paid status and direct edits. | Live. Legacy Cloudinary URLs still require review and remediation. |
+| Manual pickup authorization | Store Manager and guest order tested with a synthetic paid pickup. PostgreSQL verified that two concurrent uses of one code produce one successful collection. | Release candidate. Pickup location is Likoni. Newly defined prepare and release permissions must be assigned to authorized staff. |
+| MFA and staff roles | Django OTP is installed. The current production Store Manager sign-in does not enforce MFA. | Staff enrolment, recovery and coverage of both web and API sessions remain open. |
+| Transactional communications | Order-received wording corrected. Receipt PDF access and email attachment now require verified payment. | Delivery from the VM, durable event handling, welcome and security templates, domain authentication, and bounce/complaint handling remain open. |
+| Customer, catalogue and operations audit | Earlier related-product fix and checkout widths verified. | Full route and device sweep, authorised physical tests, monitoring, dependency review, and a separate disaster-recovery restore drill remain open. |
+
+Production deployment backups were written on the VM and passed a complete
+archive read and checksum verification. No live provider payment or customer
+email was initiated as part of these tests.

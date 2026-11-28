@@ -125,7 +125,10 @@ export function Orders() {
           <tbody>
             {data?.results.map((o) => {
               const pay = paymentBadge(o);
-              const nexts = ORDER_STATUS_TRANSITIONS[o.status] ?? [];
+              const pickup = o.delivery_region === "mombasa_pickup" || o.delivery_region === "pickup";
+              const nexts = (ORDER_STATUS_TRANSITIONS[o.status] ?? []).filter(
+                (next) => !pickup || (next !== "shipped" && next !== "delivered"),
+              );
               const open = expanded === o.id;
               return (
                 <OrderRow
@@ -225,7 +228,11 @@ function OrderRow({
         </td>
         <td className="num">{kes(Number(order.total))}</td>
         <td>
-          <span className={`badge ${order.status}`}>{ORDER_STATUS_LABELS[order.status] ?? order.status}</span>
+          {order.collection_status ? (
+            <span className="badge on">{order.collection_status === "collected" ? "Collected" : "Ready for collection"}</span>
+          ) : (
+            <span className={`badge ${order.status}`}>{ORDER_STATUS_LABELS[order.status] ?? order.status}</span>
+          )}
         </td>
         <td>
           {nexts.length > 0 && (
@@ -254,6 +261,11 @@ function OrderRow({
                   <strong>Deliver to:</strong> {order.delivery_region}
                 </div>
               )}
+              {(order.delivery_region === "mombasa_pickup" || order.delivery_region === "pickup") && (
+                <a className="btn ghost small" href={`/manage/collection/?order=${encodeURIComponent(order.order_number)}`}>
+                  Open collection
+                </a>
+              )}
               {nexts.length > 0 && (
                 <div>
                   <strong style={{ fontSize: 13, display: "block", marginBottom: 6 }}>Move status to</strong>
@@ -271,7 +283,7 @@ function OrderRow({
                   </div>
                 </div>
               )}
-              {nexts.length === 0 && (
+              {nexts.length === 0 && !order.collection_status && order.delivery_region !== "mombasa_pickup" && order.delivery_region !== "pickup" && (
                 <div style={{ fontSize: 13, color: "var(--muted)" }}>
                   This order is final — no further status changes.
                 </div>
