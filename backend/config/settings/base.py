@@ -92,6 +92,7 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django_otp.middleware.OTPMiddleware",
+    "apps.accounts.staff_mfa.StaffMfaMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "apps.core.idempotency.IdempotencyMiddleware",
@@ -261,6 +262,7 @@ OTP_TOTP_ISSUER = "Malaika Nest Admin"
 OTP_TOTP_DIGITS = 6
 OTP_TOTP_INTERVAL = 30
 OTP_TOTP_THROTTLE_FACTOR = 1  # Allow 1 attempt per interval
+STAFF_MFA_ENFORCE = os.getenv("STAFF_MFA_ENFORCE", "false").strip().lower() == "true"
 
 # Optional cookie domain so auth works across www/non-www.
 # Example: ".malaikanest.com"

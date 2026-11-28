@@ -70,6 +70,7 @@ export function App() {
         <button className="menu-toggle" aria-expanded={menu} aria-controls="manager-navigation" onClick={() => setMenu(!menu)}>{menu ? "Close menu" : "Menu"}</button>
         <nav id="manager-navigation" aria-label="Store management" className={menu ? "manager-navigation open" : "manager-navigation"}>
           {Object.entries(views).filter(([key]) => key !== "products/new").map(([key, label]) => <a key={key} href={`#${key}`} aria-current={view === key || (key === "products" && view === "products/new") ? "page" : undefined} onClick={() => setMenu(false)}>{label}</a>)}
+          <a href="/manage/security/" target="_blank" rel="noopener noreferrer">Security</a>
           <a href="/" target="_blank" rel="noopener noreferrer">View shop →</a>
           <button className="logout" disabled={signingOut} onClick={logout}>{signingOut ? "Signing out…" : "Sign out"}</button>
         </nav>
