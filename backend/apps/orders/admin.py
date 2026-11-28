@@ -18,8 +18,18 @@ class OrderAdmin(admin.ModelAdmin):
     list_display = ("receipt_number", "user", "status", "total", "created_at")
     list_filter = ("status", "payment_method", "created_at")
     search_fields = ("receipt_number", "user__email", "shipping_phone")
-    readonly_fields = ("receipt_number", "created_at", "updated_at", "total", "checkout_token")
     ordering = ("-created_at",)
+
+    def get_readonly_fields(self, request, obj=None):
+        return ("receipt_number", "created_at", "updated_at") + tuple(
+            field.name for field in self.model._meta.fields if field.editable
+        )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 class OrderItemInline(admin.TabularInline):

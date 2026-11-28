@@ -26,8 +26,11 @@ const FILTER_STATUSES: (OrderStatus | "all")[] = [
 ];
 
 function paymentBadge(order: Order): { label: string; cls: string } {
-  if (order.payment_status === "completed" || order.status === "paid") {
+  if (order.payment_status === "completed") {
     return { label: "Paid", cls: "on" };
+  }
+  if (order.payment_status === "review") {
+    return { label: "Payment needs review", cls: "pending" };
   }
   if (order.payment_status === "failed") {
     return { label: "Payment failed", cls: "cancelled" };

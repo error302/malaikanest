@@ -101,41 +101,19 @@ class EmailService:
 
     @classmethod
     def _attach_invoice_pdf(cls, message: EmailMultiAlternatives, invoice) -> None:
-        """Attach an invoice PDF to the message, falling back to regeneration."""
-        if not invoice or not invoice.pdf_file:
+        """Attach the immutable private PDF if its hash matches."""
+        if not invoice or not invoice.receipt_pdf:
             return
+        from hashlib import sha256
+        from secrets import compare_digest
+
         from apps.orders.invoice import has_completed_order_payment
+
         if not has_completed_order_payment(invoice.order):
             return
-
-        filename = getattr(invoice.pdf_file, "name", "") or f"invoice-{invoice.invoice_number}.pdf"
-        filename = filename.split("/")[-1]
-
-        try:
-            if hasattr(invoice.pdf_file, "open"):
-                invoice.pdf_file.open("rb")
-                try:
-                    data = invoice.pdf_file.read()
-                finally:
-                    try:
-                        invoice.pdf_file.close()
-                    except Exception:
-                        logger.debug("PDF file close failed for %s", filename)
-                if data:
-                    message.attach(filename, data, "application/pdf")
-                    return
-            else:
-                message.attach_file(invoice.pdf_file.path)
-                return
-        except Exception as exc:
-            logger.warning("Could not read stored invoice PDF %s, regenerating: %s", filename, exc)
-
-        # Fallback: regenerate in-memory
-        from apps.orders.invoice import generate_invoice_pdf
-
-        pdf_content, _ = generate_invoice_pdf(invoice.order, invoice.invoice_number)
-        if pdf_content:
-            message.attach(filename, pdf_content, "application/pdf")
+        document = bytes(invoice.receipt_pdf)
+        if compare_digest(sha256(document).hexdigest(), invoice.receipt_document_hash):
+            message.attach(f"{invoice.invoice_number}.pdf", document, "application/pdf")
 
     @classmethod
     def _log(

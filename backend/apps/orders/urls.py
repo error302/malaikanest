@@ -36,8 +36,8 @@ urlpatterns = [
     path('delivery-zones/', DeliveryZonesView.as_view(), name='delivery-zones'),
     path('admin/orders/export/', OrdersCSVExportView.as_view()),
     path('admin/invoices/', InvoiceListView.as_view(), name='admin-invoice-list'),
-    path('admin/invoices/<int:invoice_id>/', InvoiceDetailView.as_view(), name='admin-invoice-detail'),
-    path('admin/invoices/<int:invoice_id>/download/', InvoiceDownloadView.as_view(), name='admin-invoice-download'),
-    path('admin/invoices/<int:invoice_id>/regenerate/', InvoiceRegenerateView.as_view(), name='admin-invoice-regenerate'),
-    path('admin/invoices/<int:invoice_id>/resend/', InvoiceResendView.as_view(), name='admin-invoice-resend'),
+    path('admin/invoices/<uuid:invoice_id>/', InvoiceDetailView.as_view(), name='admin-invoice-detail'),
+    path('admin/invoices/<uuid:invoice_id>/download/', InvoiceDownloadView.as_view(), name='admin-invoice-download'),
+    path('admin/invoices/<uuid:invoice_id>/regenerate/', InvoiceRegenerateView.as_view(), name='admin-invoice-regenerate'),
+    path('admin/invoices/<uuid:invoice_id>/resend/', InvoiceResendView.as_view(), name='admin-invoice-resend'),
 ]

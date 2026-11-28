@@ -433,16 +433,16 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
 
 /** Allowed next statuses per the backend state machine (Order.STATUS_TRANSITIONS). */
 export const ORDER_STATUS_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
-  pending: ["initiated", "paid", "cancelled"],
-  initiated: ["paid", "payment_failed", "cancelled"],
-  paid: ["processing", "cancelled", "refunded"],
-  payment_failed: ["pending", "cancelled"],
-  processing: ["shipped", "cancelled"],
-  shipped: ["delivered", "cancelled"],
-  delivered: ["refunded"],
+  pending: ["cancelled"],
+  initiated: ["cancelled"],
+  paid: ["processing"],
+  processing: ["shipped"],
+  shipped: ["delivered"],
+  delivered: [],
   cancelled: [],
   refunded: [],
   failed: [],
+  payment_failed: ["cancelled"],
 };
 
 export interface OrderItem {
