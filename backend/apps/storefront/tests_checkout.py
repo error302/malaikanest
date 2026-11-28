@@ -7,6 +7,7 @@ from django.template.loader import render_to_string
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
+from apps.core.transactional_email import process_due
 from apps.orders.models import Cart, Order
 from apps.payments.models import Payment
 from apps.products.models import Category, Inventory, Product
@@ -76,18 +77,18 @@ class StorefrontCheckoutTests(TestCase):
     @patch("apps.storefront.views_checkout.PaymentService.initiate_mpesa_stk")
     def test_stk_checkout_renders_receipts_with_line_totals(self, initiate_stk):
         self._add_product_to_cart(quantity=2)
-        with self.captureOnCommitCallbacks(execute=True):
-            response = self.client.post(reverse("storefront:checkout"), {
-                "shipping_name": "Amina Mohamed",
-                "shipping_phone": "0712345678",
-                "guest_email": "amina@example.com",
-                "delivery_region": "mombasa_pickup",
-                "payment_method": "mpesa",
-            })
+        response = self.client.post(reverse("storefront:checkout"), {
+            "shipping_name": "Amina Mohamed",
+            "shipping_phone": "0712345678",
+            "guest_email": "amina@example.com",
+            "delivery_region": "mombasa_pickup",
+            "payment_method": "mpesa",
+        })
         self.assertEqual(response.status_code, 302)
         order = Order.objects.get(guest_email="amina@example.com")
         self.assertEqual(order.items.get().total_price, Decimal("5000.00"))
         initiate_stk.assert_called_once()
+        self.assertEqual(process_due(), ["sent"])
         self.assertEqual(len(mail.outbox), 1)
         confirmation, _ = mail.outbox[0].alternatives[0]
         self.assertIn(order.get_payment_method_display(), confirmation)

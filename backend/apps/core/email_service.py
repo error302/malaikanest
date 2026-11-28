@@ -9,6 +9,7 @@ Every outbound email flows through ``EmailService`` so that:
 """
 
 import logging
+import smtplib
 import time
 
 from django.conf import settings
@@ -142,7 +143,7 @@ class EmailService:
                 order_id=order_id or "",
             )
         except Exception as exc:
-            logger.warning("EmailLog write skipped: %s", exc)
+            logger.warning("EmailLog write skipped (%s)", type(exc).__name__)
             return None
 
     # ── Public API ──────────────────────────────────────────────────────
@@ -171,6 +172,8 @@ class EmailService:
         * *invoice* – if set, the invoice PDF is fetched and attached.
         """
         start = time.monotonic()
+        if not to or not to[0]:
+            return False, "no_recipient"
 
         try:
             # ── Render body ──
@@ -202,19 +205,25 @@ class EmailService:
                     msg.attach(filename, data, mimetype)
 
             # ── Send ──
-            msg.send(fail_silently=False)
+            if msg.send(fail_silently=False) != 1:
+                return False, "delivery_uncertain"
 
             duration = int((time.monotonic() - start) * 1000)
             cls._log(email_type, to[0], subject, template_name, True, duration, order_id=order_id)
-            logger.info("Email %s sent to %s in %dms", email_type, to[0], duration)
+            logger.info("Email %s accepted by backend in %dms", email_type, duration)
             return True, "sent"
 
         except Exception as exc:
             duration = int((time.monotonic() - start) * 1000)
-            error_msg = str(exc)
-            cls._log(email_type, to[0], subject, template_name, False, duration, error=error_msg, order_id=order_id)
-            logger.error("Email %s to %s failed after %dms: %s", email_type, to[0], duration, error_msg)
-            return False, error_msg
+            if isinstance(exc, smtplib.SMTPResponseException):
+                error = "smtp_transient_rejection" if 400 <= exc.smtp_code < 500 else "smtp_permanent_rejection"
+            elif isinstance(exc, ConnectionRefusedError):
+                error = "smtp_transient_rejection"
+            else:
+                error = "delivery_uncertain"
+            cls._log(email_type, to[0], subject, template_name, False, duration, error=error, order_id=order_id)
+            logger.warning("Email %s failed after %dms (%s)", email_type, duration, error)
+            return False, error
 
     # ── Convenience methods ──────────────────────────────────────────────
 
@@ -225,7 +234,10 @@ class EmailService:
             "customer_name": first_name or "Valued Customer",
             "verify_url": verify_url,
         }
-        return cls.send(VERIFICATION, [email], subject, cls.TEMPLATE_MAP[VERIFICATION][0], context)
+        return cls.send(
+            VERIFICATION, [email], subject, cls.TEMPLATE_MAP[VERIFICATION][0], context,
+            text_body=f"Confirm your Malaika Nest email address using this link, which works for 24 hours:\n{verify_url}",
+        )
 
     @classmethod
     def send_password_reset(cls, email: str, reset_url: str, code: str = "") -> tuple[bool, str]:

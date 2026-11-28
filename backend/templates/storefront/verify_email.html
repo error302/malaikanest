@@ -1,20 +1,28 @@
 {% extends "storefront/base.html" %}
 {% load static %}
-
-{% block title %}Email verification | Malaika Nest{% endblock %}
-
+{% block title %}Verify email · Malaika Nest{% endblock %}
+{% block extra_head %}
+  {{ block.super }}
+  <script src="{% static 'storefront/verify-email.js' %}" defer></script>
+{% endblock %}
 {% block content %}
 <section class="coast-page shop-frame coast-auth-page" aria-labelledby="verify-title">
   <div class="coast-auth-panel">
-    <h1 id="verify-title">{% if verified %}Email verified{% else %}Verification problem{% endif %}</h1>
+    <h1 id="verify-title">{% if verified %}Email verified{% else %}Verify your email{% endif %}</h1>
     {% if verified %}
-      <p class="coast-auth-sub">Your email address is confirmed. Your account is fully active — happy shopping!</p>
+      <p class="coast-auth-sub">Your email address is confirmed.</p>
       <a class="coast-button coast-button-primary coast-auth-submit" href="{% url 'storefront:product_list' %}">Start shopping</a>
-      <p class="coast-auth-alt"><a href="{% url 'storefront:account' %}">Go to my account</a></p>
+    {% elif error %}
+      <p role="alert" class="coast-auth-sub">{{ error }}</p>
+      <a class="coast-button coast-button-outline coast-auth-submit" href="{% url 'storefront:account' %}">Go to my account</a>
     {% else %}
-      <p class="coast-auth-sub">{{ error }}</p>
-      <p class="coast-auth-sub">Verification links expire after 24 hours. Sign up again or contact us for a fresh one.</p>
-      <a class="coast-button coast-button-outline coast-auth-submit" href="{% url 'storefront:signup' %}">Create an account</a>
+      <p class="coast-auth-sub">Confirm that this email address belongs to you. Your verification link works for 24 hours.</p>
+      <form id="verify-email-form" method="post" {% if not legacy_token %}hidden{% endif %}>
+        {% csrf_token %}
+        <input type="hidden" name="token">
+        <button class="coast-button coast-button-primary coast-auth-submit" type="submit">Confirm email address</button>
+      </form>
+      <p id="verify-email-fallback" {% if legacy_token %}hidden{% endif %}><a href="{% url 'storefront:account' %}">Go to my account to request a new link</a></p>
     {% endif %}
   </div>
 </section>

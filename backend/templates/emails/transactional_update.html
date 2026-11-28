@@ -1,0 +1,16 @@
+{% extends "emails/base_email.html" %}
+{% block title %}{{ title }} · Malaika Nest{% endblock %}
+{% block header_content %}
+<tr><td style="padding:32px 24px 12px;text-align:center">
+  <img src="https://malaikanest.com/static/nest-home/original-malaika-logo.webp" alt="Malaika Nest" width="80" height="80">
+  <h1 style="margin:16px 0 0;font:700 25px Georgia,serif;color:#182a35">{{ title }}</h1>
+</td></tr>
+{% endblock %}
+{% block body_content %}
+<tr><td style="padding:16px 24px 28px;color:#283844;font:16px/1.6 Arial,sans-serif">
+  {% if reference %}<p style="font-weight:bold">Order {{ reference }}</p>{% endif %}
+  <p>{{ description }}</p>
+  {% if tracking_number %}<p>Tracking reference {{ tracking_number }}</p>{% endif %}
+  <a href="{{ action_url }}" style="display:inline-block;padding:12px 20px;background:#182a35;color:white;border-radius:8px;text-decoration:none">{{ action_label }}</a>
+</td></tr>
+{% endblock %}

@@ -4,8 +4,9 @@ from datetime import timedelta
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
-from apps.core.email_service import EmailService, ORDER_CONFIRMATION
+from apps.core.email_service import ORDER_CONFIRMATION
 from apps.core.models import EmailLog
+from apps.core.transactional_email import deliver, queue
 from apps.orders.models import Order
 
 logger = logging.getLogger("apps.orders.retry_emails")
@@ -75,30 +76,30 @@ class Command(BaseCommand):
                 skipped_count += 1
                 continue
 
-            recipient = order.guest_email or (order.user.email if order.user else None)
+            recipient = order.customer_email
             if not recipient:
                 self.stdout.write(self.style.WARNING(f"Order {order_id_str} has no recipient email; skipping."))
                 skipped_count += 1
                 continue
 
             if dry_run:
-                self.stdout.write(f"[DRY-RUN] Would send confirmation for order={order_id_str} to={recipient}")
+                self.stdout.write(f"[DRY-RUN] Would send confirmation for order={order_id_str}")
                 sent_count += 1
                 continue
 
-            self.stdout.write(f"Sending confirmation for order={order_id_str} to={recipient}...")
+            self.stdout.write(f"Sending confirmation for order={order_id_str}...")
             try:
-                ok, msg = EmailService.send_order_confirmation(order)
-                if ok:
+                state = deliver(queue(ORDER_CONFIRMATION, order.pk).pk)
+                if state == "sent":
                     sent_count += 1
-                    self.stdout.write(self.style.SUCCESS(f"  -> Successfully sent to {recipient}"))
+                    self.stdout.write(self.style.SUCCESS("  -> Accepted by the email backend"))
                 else:
                     failed_count += 1
-                    self.stdout.write(self.style.ERROR(f"  -> Failed to send: {msg}"))
-            except Exception as exc:
+                    self.stdout.write(self.style.ERROR(f"  -> Delivery state: {state}"))
+            except Exception:
                 failed_count += 1
-                logger.error("Failed sending confirmation email for order %s: %s", order_id_str, exc, exc_info=True)
-                self.stdout.write(self.style.ERROR(f"  -> Exception sending email: {exc}"))
+                logger.error("Failed processing confirmation email for order %s", order_id_str)
+                self.stdout.write(self.style.ERROR("  -> Could not process the email"))
 
         self.stdout.write(
             self.style.SUCCESS(
