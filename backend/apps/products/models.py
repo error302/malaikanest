@@ -33,10 +33,10 @@ def validate_image_file(image):
         try:
             from PIL import Image
 
-            img = Image.open(image)
-            img.verify()
+            with Image.open(image, formats=("JPEG", "PNG", "WEBP")) as img:
+                img.verify()
         except Exception:
-            logger.debug("Image validation failed: %s", image)
+            logger.debug("Product photo validation rejected unsupported or corrupt content")
             raise ValidationError("Invalid or corrupted image file")
         finally:
             # Cloudinary's storage adapter reads the stream from its current position.
