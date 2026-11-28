@@ -6,7 +6,7 @@
 
 {% block extra_head %}
 {{ block.super }}
-<link rel="stylesheet" href="{% static 'storefront/product-gallery.css' %}?v=6">
+<link rel="stylesheet" href="{% static 'storefront/product-gallery.css' %}?v=7">
 <script src="{% static 'storefront/product-gallery.js' %}?v=4" defer></script>
 <script type="application/ld+json">
 {
@@ -217,9 +217,44 @@
           </button>
         </div>
 
-        <!-- Size Guide -->
-        <details class="nest-fit nest-pdp-block" id="size-guide" {% if blanket %}open{% endif %}>
-          <summary>{% if blanket %}Size & uses{% else %}Measurements & fit{% endif %}</summary>
+    </div>
+  </div>
+
+  <section class="pdp-information{% if not product.description and not product.whats_included and not product.fabric %} pdp-information--essentials{% endif %}" aria-label="Product information">
+    {% if product.description or product.whats_included or product.fabric %}
+      <div class="pdp-information-column">
+        {% if product.description %}
+          <div class="pdp-information-item">
+            <h2 class="pdp-section-title">Product details</h2>
+            <div class="pdp-section-copy">
+              {{ product.description|linebreaks }}
+            </div>
+          </div>
+        {% endif %}
+
+        {% if product.whats_included %}
+          <div class="pdp-information-item">
+            <h2 class="pdp-section-title">What's included</h2>
+            <div class="pdp-section-copy">
+              {{ product.whats_included|linebreaks }}
+            </div>
+          </div>
+        {% endif %}
+
+        {% if product.fabric %}
+          <div class="pdp-information-item">
+            <h2 class="pdp-section-title">Materials &amp; care</h2>
+            <div class="pdp-section-copy">
+              {{ product.fabric|linebreaks }}
+            </div>
+          </div>
+        {% endif %}
+      </div>
+    {% endif %}
+
+    <div class="pdp-information-column pdp-information-side">
+        <details class="nest-fit" id="size-guide" {% if blanket %}open{% endif %}>
+          <summary>{% if blanket %}Size &amp; uses{% else %}Measurements &amp; fit{% endif %}</summary>
           <div class="nest-fit-content">
             {% if blanket %}
               {% if product.size_guide %}{{ product.size_guide|linebreaks }}{% endif %}
@@ -228,57 +263,26 @@
             {% elif product.size_guide %}
               {{ product.size_guide|linebreaks }}
             {% else %}
-              <p style="color: var(--coast-muted); line-height: 1.6;">Measurements for this item haven't been added yet. Ask us for the chest, waist and length measurements in cm before choosing a size.</p>
-              <a href="{{ whatsapp_url }}" target="_blank" rel="noopener noreferrer" class="coast-text-link" style="margin-top: 12px; display: inline-block;">Ask about measurements on WhatsApp</a>
+              <p>Measurements for this item haven't been added yet. Ask us for the chest, waist and length measurements in cm before choosing a size.</p>
+              <a href="{{ whatsapp_url }}" target="_blank" rel="noopener noreferrer" class="coast-text-link">Ask about measurements on WhatsApp</a>
             {% endif %}
-            {% if not blanket %}<p style="margin-top: 16px; font-size: .85rem; color: var(--coast-muted); line-height: 1.6;">Size labels vary between brands. Compare garment measurements with a similar item that fits your child, and check whether the measurement is a flat width or full circumference.</p>{% endif %}
+            {% if not blanket %}<p>Size labels vary between brands. Compare garment measurements with a similar item that fits your child, and check whether the measurement is a flat width or full circumference.</p>{% endif %}
           </div>
         </details>
-
-        <!-- Description -->
-        {% if product.description %}
-          <div class="nest-pdp-section">
-            <h3 class="pdp-section-title">Product Details</h3>
-            <div class="pdp-section-copy">
-              {{ product.description|linebreaks }}
-            </div>
-          </div>
-        {% endif %}
-
-        <!-- What's Included -->
-        {% if product.whats_included %}
-          <div class="nest-pdp-section">
-            <h3 class="pdp-section-title">What's Included</h3>
-            <div class="pdp-section-copy">
-              {{ product.whats_included|linebreaks }}
-            </div>
-          </div>
-        {% endif %}
-
-        <!-- Fabric & Care -->
-        {% if product.fabric %}
-          <div class="nest-pdp-section">
-            <h3 class="pdp-section-title">Fabric & Care</h3>
-            <div class="pdp-section-copy">
-              {{ product.fabric|linebreaks }}
-            </div>
-          </div>
-        {% endif %}
-
         <section class="pdp-delivery" aria-labelledby="pdp-delivery-title">
-          <h3 id="pdp-delivery-title" class="pdp-section-title">Delivery across Kenya</h3>
+          <h2 id="pdp-delivery-title" class="pdp-section-title">Delivery across Kenya</h2>
           <dl>
             <div><dt>Mombasa</dt><dd>KES {{ mombasa_fee|floatformat:"0" }}</dd></div>
             <div><dt>Nairobi</dt><dd>KES {{ nairobi_fee|floatformat:"0" }}</dd></div>
             <div><dt>Upcountry</dt><dd>KES {{ upcountry_fee|floatformat:"0" }}</dd></div>
           </dl>
-          <p>Free delivery on orders over KES {{ free_shipping_threshold|floatformat:"0" }}.</p>
+          <p>Free delivery from KES {{ free_shipping_threshold|floatformat:"0g" }}.</p>
           <p>Pay with M-Pesa STK prompt at checkout.</p>
           <a href="{% url 'storefront:delivery_returns' %}">Delivery and returns</a>
         </section>
-      </div>
     </div>
-  </div>
+  </section>
+</div>
 
   <!-- Related Products -->
   {% if related_products.exists %}
@@ -291,6 +295,4 @@
       </div>
     </div>
   {% endif %}
-
-</div>
 {% endblock %}
