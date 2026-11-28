@@ -163,5 +163,25 @@ production sweep therefore verifies the pre-fix state. Deployment must follow th
 authorized workflow (`/.github/workflows/deploy.yml`) with a verified backup, the full
 test suite and post-deploy smoke checks.
 
+### Deployment update — 28 November 2026
+
+PR #290 merged to `main` as `04ff76dd`. The self-hosted VM ran the authorized
+`Deploy to Production` workflow (`46185956882`, deploy job succeeded in 2m57s),
+pulled `main`, rebuilt and restarted the lean stack, and its container health gate passed.
+
+Production verification after the deploy (Chromium, 360 CSS px):
+
+- Homepage: `.nest-home-products.coast-hscroll` present, horizontally scrollable,
+  `overflow-x: auto`, no document overflow, `storefront-design.css?v=coast27` served.
+- Bottom dock: Home / Shop / Cart / **Account**.
+- `/account/signin/`: art hidden, form first, no console errors, no overflow.
+- `https://api.malaikanest.com/api/health/` returned 200 with `database: ok`.
+  It reports `redis: degraded`; the lean production stack has no Redis service, so
+  this is a pre-existing operational condition, not caused by these changes.
+
+The earlier "local, not deployed" notes in this report describe the state before
+that merge and are superseded by this section. No live payment, PIN entry or customer
+email was initiated during verification.
+
 Do not represent this report as proof that Malaika Nest is fully secure, compliant or
 free of defects. Known limitations above remain open.
