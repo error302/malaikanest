@@ -152,3 +152,12 @@ test). Remaining risks documented in the QA report include a non-first-class pay
 state machine, pooled rather than per-order inventory reservations, raw email tokens
 in the outbox key, no unattended email retry sweeper, opt-in staff MFA, and untested
 live-provider scenarios.
+
+### Follow-up findings — 28 November (owner-reported)
+
+| Area | Finding | Root cause | Status |
+| --- | --- | --- | --- |
+| Sign-in page | Dedicated page with its own title and form, but the shared auth art banner stacked above the form at 360 px and read like a shop section. | `account_access.html` reuses the shop frame; `.account-access-art` was visible on small screens. | Fixed locally: art hidden ≤480 px; form is first. Verified at 360/1440 px. |
+| Bottom navigation | Home / Shop / Cart / Track. Track should live inside Accounts. | Dock item pointed at `/track/`; account page already had a "Track an order" link. | Fixed locally: fourth dock item is now Account (to `/account/` when signed in, `/account/signin/` otherwise); Track remains in the account page and footer. |
+| Confirmation emails | Verification and order emails showed an "MN" monogram instead of the real logo; `data_export_ready` used a 404 URL and the invoice email template was missing. | Template headers never included the brand asset. | Fixed locally: real PNG logo in all 10 customer email templates, added the missing `invoice_email.html`; 2 branding tests pass. Screenshot: `docs/qa-screenshots/email-verify_email-390.png`. |
+| Homepage products | "From the shop" was a static 2/4-column grid, not swipeable. | `coast-hscroll` CSS existed but was never applied to the homepage container, and it targeted the wrong card class. | Fixed locally: applied the class with a keyboard-focusable region, corrected card sizing/selector, added a Playwright test. Verified locally: rail 684 px content in a 328 px viewport at 360 px; no page overflow. Not deployed. |

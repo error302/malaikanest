@@ -8,7 +8,7 @@ import { test, expect } from '@playwright/test';
 const base = (process.env.E2E_BASE_URL || 'https://malaikanest.com').replace(/\/$/, '');
 
 test('cart reaches checkout and displays a payable total', async ({ browser }) => {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
   try {
     await page.goto(`${base}/products/baby-hooded-bear-fleece-romper-onesie/`, { waitUntil: 'domcontentloaded' });

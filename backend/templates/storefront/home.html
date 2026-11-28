@@ -70,7 +70,7 @@
     <h2 id="on-the-rails">From the shop</h2>
     <a class="coast-text-link" href="{% url 'storefront:product_list' %}">View all clothes</a>
   </header>
-  <div class="nest-home-products">
+  <div class="nest-home-products coast-hscroll" role="region" aria-label="Featured products" tabindex="0">
     {% for product in featured_products %}
       {% include "storefront/_product_card.html" with product=product %}
     {% endfor %}

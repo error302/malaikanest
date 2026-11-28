@@ -108,6 +108,33 @@ These are **assessments**, not new changes:
 | MFA enforcement | **Partial** | Enrolment and verification are implemented, but `STAFF_MFA_ENFORCE` defaults off. Deliberately staged so owners are not locked out; staff must enrol before enforcement. |
 | Rate limiting | **Partial** | Some limits use Django's cache, which can be per-process in the lean deployment; not global across workers. |
 
+## 4a. Follow-up fixes from owner feedback (local, not deployed)
+
+- **Sign-in is its own page** — it already used a dedicated template, title and form;
+  the confusion came from the shared brand art banner stacking above the form on
+  small screens. The banner is now hidden at ≤480 px and the form leads the page.
+  Verified at 360 and 1440 px (`signin-after-360.png`, `signin-after-1440.png`).
+- **Mobile dock** — Track replaced by Account; a guest tapping it reaches sign-in,
+  a signed-in customer reaches `/account/`. "Track an order" is available inside
+  the account page and the footer. Verified by real click in the browser.
+- **Email branding** — all 10 customer-facing templates now use the real PNG logo
+  at `https://malaikanest.com/static/img/logo.png` (HTTP 200) with correct alt text
+  and dimensions instead of an "MN" monogram or a 404 image. Added the previously
+  missing `emails/invoice_email.html`. A rendering test covers every template;
+  the verification email was rendered in Chromium at 390 px and the logo loaded.
+- **Homepage product rail** — the dormant `coast-hscroll` CSS is now applied to
+  "From the shop", with the correct card selector, swipe/scroll snapping, safe-area
+  padding and a focusable `role="region"`. The catalogue grid is unchanged.
+  Verified locally at 360/768/1440 px: rail is horizontally scrollable, cards share
+  a row, and the document does not overflow. Production still shows the old grid
+  until deployment.
+
+Test totals after these changes: **195 backend tests OK**, **7 Playwright tests pass
+against production + 1 skipped (rail, not deployed)**, and the rail test passes when
+pointed at the local build. Frontend type check and lint remain clean. Playwright is
+configured with a single worker to avoid congesting the live origin, and to ignore
+the sandbox proxy's certificate error in the test browser only.
+
 ## 5. Verification boundary and blockers
 
 **Verified locally / in isolated environments:** migrations, 190 backend tests, 5 new

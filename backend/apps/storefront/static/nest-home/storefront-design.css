@@ -416,23 +416,32 @@ a.nest-home-product.is-soldout .nest-home-price,
 /* ── Horizontal scrolling product rows (home) ─────────────────────────────── */
 .nest-home-products.coast-hscroll {
   display: flex;
-  gap: 16px;
+  gap: 14px;
   overflow-x: auto;
-  scroll-snap-type: x mandatory;
+  overscroll-behavior-inline: contain;
+  scroll-snap-type: x proximity;
   scroll-padding-left: max(16px, env(safe-area-inset-left));
   padding: 4px 4px 18px;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
   scrollbar-color: var(--shop-border) transparent;
 }
-.coast-hscroll > .nest-home-product {
+.coast-hscroll:focus-visible { outline: 2px solid var(--shop-ink-dark); outline-offset: 3px; }
+.coast-hscroll > .nest-home-product,
+.coast-hscroll > .shop-product-tile {
   flex: 0 0 auto;
-  width: clamp(196px, 60vw, 260px);
+  width: clamp(150px, 44vw, 260px);
+  min-width: 0;
   scroll-snap-align: start;
 }
-.coast-hscroll > .nest-home-product .nest-home-product-photo { aspect-ratio: 4 / 5; }
+.coast-hscroll > .nest-home-product .nest-home-product-photo,
+.coast-hscroll > .shop-product-tile .shop-product-media { aspect-ratio: 4 / 5; }
 .coast-hscroll::-webkit-scrollbar { height: 8px; }
 .coast-hscroll::-webkit-scrollbar-thumb { background: var(--shop-border); border-radius: 999px; }
+@media (min-width: 768px) {
+  .coast-hscroll > .nest-home-product,
+  .coast-hscroll > .shop-product-tile { width: clamp(220px, 22vw, 300px); }
+}
 
 /* ── Shop-by-age compact selector (navbar) ────────────────────────────────── */
 .coast-age-nav {
