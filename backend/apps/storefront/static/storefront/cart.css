@@ -1,0 +1,25 @@
+.nest-cart-page .cart-summary-card {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: clamp(14px, 3vw, 24px);
+}
+
+.nest-cart-page .cart-coupon-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  gap: 8px;
+}
+
+.nest-cart-page :is(.cart-delivery-select, .cart-coupon-form input) {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  font-size: 1rem;
+}
+
+.nest-cart-page .cart-coupon-form button {
+  min-height: 44px;
+  padding-inline: 14px;
+  white-space: nowrap;
+}

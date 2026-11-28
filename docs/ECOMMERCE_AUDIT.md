@@ -74,8 +74,8 @@ verification.
 | Manual pickup authorization | PR #282, VM bebb0fd9. Store Manager and guest order tested with a synthetic paid pickup. PostgreSQL verified that two concurrent uses of one code produce one successful collection. The live collection route denied anonymous access. | Live. Pickup location is Likoni. Newly defined prepare and release permissions must be assigned to authorized staff who need them. |
 | MFA and staff roles | PR #285, VM a2b1b78f. PostgreSQL tests cover password re-entry, one-time codes, session and staff JWT enforcement after enrolment. An isolated browser sign-in reached Store Manager after a valid authenticator code. | Live for staged enrolment. The production VM had two active staff accounts and zero confirmed devices before rollout. Staff must enrol on their own devices before enforcing MFA for everyone. |
 | Transactional communications | PR #283, VM f99ac4af. Registration verification, once-only welcome, order received, verified payment, definitive payment failure, processing, dispatch, delivery and pickup use a durable queue. Production SMTP authentication passed without sending a message. Live confirmation layout fit 360, 768 and 1440 CSS pixels. | Live. Delivery to an approved inbox, provider-confirmed DKIM and bounce or complaint handling remain open. Public DNS had one SPF record and DMARC in monitoring mode. |
-| Product image dependency | PR #284, VM f1dce9eb. Pillow 13.0.0 and JPEG, PNG and WebP decoder restriction. The isolated Pillow run passed 29 tests. The running container reported 13.0.0 and healthy. | Live. The remaining critical Dependabot findings at this point were in alternate Next.js manifests. |
-| Customer password recovery | Issued links are signed for the account, expire after 15 minutes, and can be consumed only once. The reset and session revocation commit together. The reset and confirmation emails use the queue. The superseded six-digit codes are rejected. | Release candidate. Synthetic recovery passed on PostgreSQL without sending production mail. |
+| Product image and alternate storefront dependencies | PR #284 deployed Pillow 13.0.0 and limited the image decoders to JPEG, PNG and WebP. PR #287 patched the alternate storefront. GitHub reported zero open critical Dependabot alerts at release. | Live Django dependency patch. The alternate storefront build passed using an isolated CMS database. Other dependency findings remain open. |
+| Customer password recovery | PR #286, deployed in VM a2034148. A signed link expires after 15 minutes and can be consumed only once. The reset and session revocation commit together. | Live. Synthetic recovery passed on PostgreSQL. Delivery of the recovery email to an approved inbox remains unverified. |
 | Customer, catalogue and operations audit | Earlier related-product fix and checkout widths verified. A complete isolated PostgreSQL restore matched counts for products, orders, email events and migrations. | Full route and device sweep, authorised physical tests, monitoring, and a restore of a production backup in an isolated recovery environment remain open. |
 
 Production deployment backups were written on the VM and passed a complete
@@ -115,3 +115,19 @@ assigned photo. Its Pink option needs a verified product photo, so its gallery
 shows a placeholder. The sample PDF and isolated pickup browser test use
 synthetic data. Physical devices, carrier prompts and mail inbox delivery
 require their respective devices, provider approval or test inbox.
+
+The product information layout passed Chromium checks at 360, 768 and 1440
+CSS pixels. The cart passed at 320, 360, 768 and 1440 CSS pixels, including
+destination changes, coupon application and removal, and pickup selection
+carrying into checkout. These checks used a local store and a test coupon.
+
+### Outstanding acceptance items
+
+| Area | Work still open |
+| --- | --- |
+| Payment and collection | Verify the M-Pesa and PayPal lifecycles with approved provider tests, including the reported pre-PIN failure, reconciliation, refunds and related notifications. Test physical QR scanning and an authorised pickup handover. |
+| Staff access | Complete authenticator enrolment before requiring MFA for every staff account. Finish the role-by-role permissions review for fulfilment, support and finance, including who can prepare and release a pickup. |
+| Email and tax | Verify inbox delivery and email-client rendering. Confirm DKIM and DMARC alignment, and complete authenticated bounce and complaint handling. Confirm the store's eTIMS setup and integration requirements. |
+| Product media | Obtain genuine photos for the pink blanket and the remaining requested angles. Confirm blanket dimensions. Verify the Store Manager upload and publish flow with the production media provider. |
+| Storefront quality | Complete the physical Android and iOS/Safari checks, full keyboard and accessibility sweep, SEO verification, and measured Lighthouse and Core Web Vitals baseline. |
+| Operations and security | Restore a production backup in an isolated recovery environment. Complete monitoring and alert tests, incident-response rehearsal, legacy media inventory and follow-up on remaining dependency findings. |
