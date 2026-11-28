@@ -250,6 +250,7 @@ class OrderService:
                     order=order,
                     checkout_cart_item=cart_item,
                     product=product,
+                    product_name=product.name,
                     variant_reference=str(variant.pk) if variant else None,
                     variant_details=(
                         {

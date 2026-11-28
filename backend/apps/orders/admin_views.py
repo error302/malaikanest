@@ -7,6 +7,7 @@ import logging
 from django.db.models import Count, DecimalField, ExpressionWrapper, F, Sum, Value
 from django.db.models.functions import Coalesce, TruncMonth
 from django.http import HttpResponse
+from django.urls import reverse
 from rest_framework import status
 from rest_framework.permissions import IsAdminUser
 from rest_framework.response import Response
@@ -21,7 +22,7 @@ from apps.orders.models import Cart, Invoice, Order, OrderItem
 from apps.payments.models import Payment
 from apps.products.models import Inventory, Product
 
-from .invoice import generate_invoice_pdf, save_invoice_pdf
+from .invoice import save_invoice_pdf
 
 
 class AdminAnalyticsView(APIView):
@@ -233,7 +234,7 @@ class InvoiceListView(APIView):
         invoice_status = (request.query_params.get("invoice_status") or "").strip().lower()
         payment_status = (request.query_params.get("payment_status") or "").strip().lower()
 
-        invoices = list(Invoice.objects.select_related("order", "order__user").order_by("-created_at"))
+        invoices = list(Invoice.objects.defer("receipt_pdf").select_related("order", "order__user").order_by("-created_at"))
 
         if search:
             invoices = [
@@ -282,7 +283,7 @@ class InvoiceListView(APIView):
                 "generated_at": invoice.created_at.isoformat() if invoice.created_at else None,
                 "sent_at": invoice.sent_at.isoformat() if invoice.sent_at else None,
                 "download_count": invoice.download_count,
-                "pdf_file": invoice.pdf_file.url if invoice.pdf_file else None,
+                "pdf_file": reverse("admin-invoice-download", args=[invoice.pk]) if invoice.receipt_issued_at else None,
             }
             for invoice in invoices_page
         ]
@@ -303,7 +304,7 @@ class InvoiceDetailView(APIView):
 
     def get(self, request, invoice_id):
         try:
-            invoice = Invoice.objects.select_related("order", "order__user").get(id=invoice_id)
+            invoice = Invoice.objects.defer("receipt_pdf").select_related("order", "order__user").get(id=invoice_id)
         except Invoice.DoesNotExist:
             return Response({"detail": "Invoice not found"}, status=status.HTTP_404_NOT_FOUND)
 
@@ -358,7 +359,7 @@ class InvoiceDetailView(APIView):
                     "sent": invoice.sent_at.isoformat() if invoice.sent_at else None,
                 },
                 "download_count": invoice.download_count,
-                "has_pdf": bool(invoice.pdf_file),
+                "has_pdf": bool(invoice.receipt_issued_at),
             }
         )
 
@@ -368,31 +369,18 @@ class InvoiceDownloadView(APIView):
 
     def get(self, request, invoice_id):
         try:
-            invoice = Invoice.objects.select_related("order").get(id=invoice_id)
+            invoice = Invoice.objects.defer("receipt_pdf").select_related("order").get(id=invoice_id)
         except Invoice.DoesNotExist:
             return Response({"detail": "Invoice not found"}, status=status.HTTP_404_NOT_FOUND)
 
-        from .invoice import has_completed_order_payment
-        if not has_completed_order_payment(invoice.order):
-            return Response({"detail": "A paid receipt is not available until payment is confirmed."}, status=status.HTTP_403_FORBIDDEN)
+        from .receipts import receipt_download
 
-        if invoice.pdf_file:
-            try:
-                with open(invoice.pdf_file.path, "rb") as file_handle:
-                    pdf_content = file_handle.read()
-            except FileNotFoundError:
-                pdf_content, _ = generate_invoice_pdf(invoice.order, invoice.invoice_number)
-        else:
-            pdf_content, _ = generate_invoice_pdf(invoice.order, invoice.invoice_number)
-
-        if not pdf_content:
-            return Response({"detail": "Failed to generate PDF"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
-
-        invoice.download_count += 1
-        invoice.save(update_fields=["download_count"])
-
-        response = HttpResponse(pdf_content, content_type="application/pdf")
-        response["Content-Disposition"] = f'attachment; filename="invoice_{invoice.invoice_number}.pdf"'
+        response = receipt_download(invoice.order)
+        if response is None:
+            return Response(
+                {"detail": "A paid receipt is not available for this order."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         return response
 
 
@@ -401,7 +389,7 @@ class InvoiceRegenerateView(APIView):
 
     def post(self, request, invoice_id):
         try:
-            invoice = Invoice.objects.select_related("order").get(id=invoice_id)
+            invoice = Invoice.objects.defer("receipt_pdf").select_related("order").get(id=invoice_id)
         except Invoice.DoesNotExist:
             return Response({"detail": "Invoice not found"}, status=status.HTTP_404_NOT_FOUND)
 
@@ -413,7 +401,7 @@ class InvoiceRegenerateView(APIView):
             {
                 "detail": "Invoice regenerated successfully",
                 "invoice_number": new_invoice.invoice_number,
-                "pdf_url": new_invoice.pdf_file.url if new_invoice.pdf_file else None,
+                "pdf_url": reverse("admin-invoice-download", args=[new_invoice.pk]),
             }
         )
 
@@ -425,7 +413,7 @@ class InvoiceResendView(APIView):
         from .tasks import resend_invoice_email
 
         try:
-            invoice = Invoice.objects.select_related("order").get(id=invoice_id)
+            invoice = Invoice.objects.defer("receipt_pdf").select_related("order").get(id=invoice_id)
         except Invoice.DoesNotExist:
             return Response({"detail": "Invoice not found"}, status=status.HTTP_404_NOT_FOUND)
 

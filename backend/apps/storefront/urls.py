@@ -1,7 +1,7 @@
 from django.urls import path
 from django.views.generic import RedirectView
 
-from . import views, views_cart, views_checkout, pwa, views_wishlist
+from . import views, views_cart, views_checkout, pwa, views_wishlist, views_receipts
 from . import seo
 from .admin_spa import AdminDashboardView
 from apps.accounts import storefront_auth
@@ -62,6 +62,9 @@ urlpatterns = [
     path("track/", views_checkout.OrderLookupView.as_view(), name="order_lookup"),
     path("orders/<str:receipt_number>/", views_checkout.OrderStatusView.as_view(), name="order_status"),
     path("orders/<str:receipt_number>/status/", views_checkout.OrderStatusPollView.as_view(), name="order_status_poll"),
+
+    path("orders/<str:receipt_number>/receipt/", views_receipts.OrderReceiptView.as_view(), name="order_receipt"),
+    path("verify/receipt/", views_receipts.ReceiptVerificationView.as_view(), name="receipt_verify"),
 
     # Static pages
     path("delivery-returns/", views.StaticPageView.as_view(template_name="storefront/delivery_returns.html"), name="delivery_returns"),

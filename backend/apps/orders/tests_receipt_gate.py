@@ -88,6 +88,70 @@ class ReceiptPaymentGateTests(TestCase):
                 self.assertEqual(response.status_code, 403)
                 send.assert_not_called()
 
+    def test_private_receipt_is_immutable_and_public_verification_is_minimal(self):
+        from django.core.cache import cache
+        from django.urls import reverse
+        from apps.orders.receipts import issue_receipt, token_digest
+
+        cache.clear()
+        self.order.status = Order.STATUS_PAID
+        self.order.paid_at = timezone.now()
+        self.order.save(update_fields=["status", "paid_at"])
+        self.payment.status = "completed"
+        self.payment.completed_at = timezone.now()
+        self.payment.save(update_fields=["status", "completed_at"])
+        token = "a" * 43
+        with patch("apps.orders.receipts.secrets.token_urlsafe", return_value=token):
+            receipt = issue_receipt(self.order)
+        self.assertTrue(bytes(receipt.receipt_pdf).startswith(b"%PDF"))
+        self.assertFalse(receipt.pdf_file)
+        self.assertEqual(receipt.receipt_token_hash, token_digest(token))
+        self.assertEqual(bytes(issue_receipt(self.order).receipt_pdf), bytes(receipt.receipt_pdf))
+
+        url = reverse("storefront:receipt_verify")
+        response = self.client.post(url, {"verification_code": token})
+        self.assertContains(response, "Verified payment")
+        self.assertContains(response, receipt.invoice_number)
+        self.assertNotContains(response, self.user.email)
+        self.assertNotContains(response, self.order.receipt_number)
+        self.assertContains(response, "Order collection requires separate authorization.")
+        self.assertIn("no-store", response.headers["Cache-Control"])
+        self.assertEqual(response.headers["Referrer-Policy"], "same-origin")
+        response = self.client.post(url, {"verification_code": "b" * 43})
+        self.assertContains(response, "Receipt could not be verified.", status_code=404)
+
+        download_url = reverse("storefront:order_receipt", args=[self.order.receipt_number])
+        self.assertEqual(self.client.get(download_url).status_code, 404)
+        self.client.force_login(self.user)
+        self.assertEqual(self.client.get(download_url).content, bytes(receipt.receipt_pdf))
+        Invoice.objects.filter(pk=receipt.pk).update(receipt_pdf=b"changed")
+        self.assertEqual(self.client.get(download_url).status_code, 404)
+
+        self.order.status = Order.STATUS_REFUNDED
+        self.order.save(update_fields=["status"])
+        response = self.client.post(url, {"verification_code": token})
+        self.assertContains(response, "This payment has been refunded.")
+        self.assertNotContains(response, "Verified payment")
+
+    def test_manager_cannot_turn_unconfirmed_orders_into_sales(self):
+        from django.urls import reverse
+
+        staff = get_user_model().objects.create_superuser(
+            email="sale-admin@example.com", password="test-password", phone_number="+254700000004"
+        )
+        client = APIClient()
+        client.force_authenticate(staff)
+        status_url = reverse("admin-orders-update-status", args=[self.order.pk])
+        detail_url = reverse("admin-orders-detail", args=[self.order.pk])
+        response = client.patch(status_url, {"status": "paid"}, format="json")
+        self.assertEqual(response.status_code, 400)
+        response = client.patch(detail_url, {"status": "paid", "total": "0.01"}, format="json")
+        self.assertEqual(response.status_code, 405)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.STATUS_PENDING)
+        self.assertEqual(self.order.total, Decimal("100.00"))
+        self.assertIsNone(self.order.paid_at)
+
     def test_unpaid_owner_cannot_download_cached_invoice(self):
         Invoice.objects.create(order=self.order, invoice_number="TEST-UNPAID")
         client = APIClient()
