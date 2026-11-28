@@ -6,7 +6,7 @@
 
 {% block extra_head %}
 {{ block.super }}
-<link rel="stylesheet" href="{% static 'storefront/product-gallery.css' %}?v=3">
+<link rel="stylesheet" href="{% static 'storefront/product-gallery.css' %}?v=5">
 <script src="{% static 'storefront/product-gallery.js' %}?v=4" defer></script>
 <script type="application/ld+json">
 {
@@ -284,23 +284,9 @@
   {% if related_products.exists %}
     <div class="nest-pdp-related">
       <h2 style="font-family: var(--coast-heading); font-size: clamp(1.75rem, 4vw, 2.5rem); font-weight: 800; color: var(--coast-deep); margin-bottom: 24px;">You May Also Like</h2>
-      <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 24px;">
+      <div class="pdp-related-rail" role="region" aria-label="Related products" tabindex="0">
         {% for rel in related_products %}
-          <article class="card-elevated" style="display: flex; flex-direction: column; overflow: hidden;">
-            <a href="{% url 'storefront:product_detail' slug=rel.slug %}" class="block aspect-square" style="background: var(--coast-mint); overflow: hidden;">
-              {% if rel.image %}
-                <img src="{{ rel.image.url }}" alt="{{ rel.name }}" class="skeleton-image" style="width: 100%; height: 100%; object-fit: cover; transition: transform var(--transition-slow);">
-              {% else %}
-                <div style="width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; font-family: var(--coast-heading); font-size: 2rem; font-weight: 800; color: var(--coast-line);">MN</div>
-              {% endif %}
-            </a>
-            <div style="padding: 16px; display: flex; flex-direction: column; gap: 8px;">
-              <h4 style="font-weight: 600; color: var(--coast-deep); font-size: .95rem; line-height: 1.3; margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">
-                <a href="{% url 'storefront:product_detail' slug=rel.slug %}" style="color: inherit; text-decoration: none;">{{ rel.name }}</a>
-              </h4>
-              <p style="font-size: 1rem; font-weight: 800; color: var(--coast-deep); font-variant-numeric: tabular-nums; margin: 0;">KES {{ rel.price|floatformat:"0" }}</p>
-            </div>
-          </article>
+          {% include "storefront/_product_card.html" with product=rel %}
         {% endfor %}
       </div>
     </div>

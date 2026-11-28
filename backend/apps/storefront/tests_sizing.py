@@ -87,6 +87,15 @@ class SizeShoppingTests(TestCase):
         self.assertNotContains(response, '<script>alert(1)</script>')
         self.assertNotContains(response, 'up to 56 cm')
 
+    def test_related_products_use_the_shared_url_image_card(self):
+        self.other.category = self.product.category
+        self.other.image_url = "https://example.test/romper.jpg"
+        self.other.save()
+        response = self.client.get(reverse("storefront:product_detail", args=[self.product.slug]))
+        self.assertContains(response, 'class="pdp-related-rail"')
+        self.assertContains(response, "https://example.test/romper.jpg")
+        self.assertContains(response, "Romper")
+
     def test_blanket_defaults_to_the_available_photographed_variant(self):
         self.product.slug = "soft-plush-baby-blanket-shawl"
         self.product.image_url = "https://example.test/unavailable-blue.webp"
