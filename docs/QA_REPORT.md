@@ -183,8 +183,10 @@ test suite and post-deploy smoke checks.
 
 Evidence: 8 targeted tests pass (receipt fingerprint, verification page, account
 initial, email branding); production browser inspection documented the filter-order
-defect before the fix. These changes are on the working branch and will be deployed
-with PR #291.
+defect before the fix. These changes were merged in PR #291 and deployed on
+29 November 2026 by workflow run `46193354992`. Post-deploy production checks:
+10/10 Playwright tests pass with the feature gates enabled, the new logo asset and
+verification page return 200, and `storefront-design.css?v=coast29` is served.
 
 ### Deployment update — 28 November 2026
 
