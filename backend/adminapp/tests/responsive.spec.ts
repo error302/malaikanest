@@ -70,15 +70,17 @@ test("product filters and sorting share a row and keep each other's selections",
   expect(Math.abs((await filters.boundingBox())!.y - (await sort.boundingBox())!.y)).toBeLessThan(3);
   await expect(page.getByLabel("Search products")).toBeHidden();
   await filters.click();
-  const filtered = page.waitForRequest(request => new URL(request.url()).searchParams.get("age") === "6-8y");
-  await page.getByLabel("Age", { exact: true }).selectOption("6-8y");
-  await filtered;
-  const sorted = page.waitForRequest(request => {
-    const search = new URL(request.url()).searchParams;
-    return search.get("age") === "6-8y" && search.get("sort") === "price_asc";
-  });
-  await sort.selectOption("price_asc");
-  await sorted;
+  await Promise.all([
+    page.waitForRequest(request => new URL(request.url()).searchParams.get("age") === "6-8y"),
+    page.getByRole("combobox", { name: "Age", exact: true }).selectOption("6-8y"),
+  ]);
+  await Promise.all([
+    page.waitForRequest(request => {
+      const search = new URL(request.url()).searchParams;
+      return search.get("age") === "6-8y" && search.get("sort") === "price_asc";
+    }),
+    sort.selectOption("price_asc"),
+  ]);
   await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(sort).toHaveValue("price_asc");
   await noOverflow(page);
