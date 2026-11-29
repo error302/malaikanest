@@ -53,6 +53,7 @@ export function Products({ startNew = false }: { startNew?: boolean }) {
   const [options, setOptions] = useState(EMPTY_OPTIONS);
   const [optionsError, setOptionsError] = useState("");
   const [filters, setFilters] = useState(EMPTY_FILTERS);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [page, setPage] = useState(0);
   const [error, setError] = useState("");
   const [editing, setEditing] = useState<Product | null>(startNew ? {} as Product : null);
@@ -96,7 +97,8 @@ export function Products({ startNew = false }: { startNew?: boolean }) {
   }, [load]);
 
   const pages = data ? Math.ceil(data.count / PAGE_SIZE) : 0;
-  const filtered = Object.entries(filters).some(([key, value]) => key !== "sort" && value.trim());
+  const filterCount = Object.entries(filters).filter(([key, value]) => key !== "sort" && value.trim()).length;
+  const filtered = filterCount > 0;
   const categoryOptions = categories.map(c => ({ value: c.full_slug || c.slug, label: c.path_label || c.name }))
     .sort((a, b) => a.label.localeCompare(b.label));
 
@@ -125,7 +127,6 @@ export function Products({ startNew = false }: { startNew?: boolean }) {
       <div className="products-heading">
         <div>
           <h2>Products</h2>
-          <p className="sub" aria-live="polite">{data ? `${data.count} ${data.count === 1 ? "product" : "products"}` : loading ? "Loading products…" : "Products unavailable"}</p>
         </div>
         <button className="btn small" onClick={() => setEditing({} as Product)}>+ New product</button>
       </div>
@@ -133,7 +134,19 @@ export function Products({ startNew = false }: { startNew?: boolean }) {
       {error && <div className="error" role="alert">{error} <button className="btn ghost" onClick={load}>Retry</button></div>}
       {optionsError && <div className="error" role="alert">{optionsError} <button className="btn ghost" onClick={loadOptions}>Retry filters</button></div>}
 
-      <div className="product-filters panel">
+      <div className="products-toolbar">
+        <p className="sub" aria-live="polite">{data ? `${data.count} ${data.count === 1 ? "product" : "products"}` : loading ? "Loading products…" : "Products unavailable"}</p>
+        <div className="products-toolbar-controls">
+          <button type="button" className="btn ghost" aria-expanded={filtersOpen} aria-controls="product-filters" onClick={() => setFiltersOpen(!filtersOpen)}>
+            Filters{filterCount ? ` (${filterCount})` : ""}
+          </button>
+          <select aria-label="Sort by" value={filters.sort} onChange={event => changeFilter("sort", event.target.value)}>
+            <option value="">Newest first</option>
+            {SORT_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+          </select>
+        </div>
+      </div>
+      <div className="product-filters panel" id="product-filters" hidden={!filtersOpen}>
         <label className="field">
           <span>Search products</span>
           <input type="search" placeholder="Name or description" value={filters.search} onChange={e => changeFilter("search", e.target.value)} />
@@ -142,7 +155,6 @@ export function Products({ startNew = false }: { startNew?: boolean }) {
         <FilterSelect label="Age" placeholder="All ages" options={options.ages} value={filters.age} onChange={value => changeFilter("age", value)} />
         <FilterSelect label="Size" placeholder="All sizes" options={options.sizes} value={filters.size} onChange={value => changeFilter("size", value)} />
         <FilterSelect label="Condition" placeholder="All conditions" options={options.conditions} value={filters.condition} onChange={value => changeFilter("condition", value)} />
-        <FilterSelect label="Sort by" placeholder="Newest first" options={SORT_OPTIONS} value={filters.sort} onChange={value => changeFilter("sort", value)} />
         {filtered && <button className="btn ghost small" onClick={() => { setFilters({ ...EMPTY_FILTERS, sort: filters.sort }); setPage(0); }}>Clear filters</button>}
       </div>
 

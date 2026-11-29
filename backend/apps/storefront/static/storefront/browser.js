@@ -17,6 +17,20 @@
   }
 })();
 
+// Close the shop navigation disclosure without moving focus after a pointer click.
+(() => {
+  const age = document.querySelector(".coast-age-menu");
+  if (!age) return;
+  document.addEventListener("click", event => {
+    if (age.open && !age.contains(event.target)) age.open = false;
+  });
+  age.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || !age.open) return;
+    age.open = false;
+    age.querySelector("summary").focus();
+  });
+})();
+
 // Sticky search on mobile - appears on scroll down
 (() => {
   const stickySearch = document.querySelector('.sticky-search');
@@ -52,9 +66,6 @@
 
 // Saved items (wishlist): optimistic toggle without a page reload.
 (() => {
-  const forms = document.querySelectorAll(".nest-save-form");
-  if (!forms.length) return;
-
   const headerLink = document.querySelector(".shop-header-saved");
 
   const paint = (button, saved) => {
@@ -70,43 +81,43 @@
     window.setTimeout(() => headerLink.classList.remove("is-bumping"), 340);
   };
 
-  forms.forEach((form) => {
-    form.addEventListener("submit", async (event) => {
-      const button = form.querySelector("[data-save-toggle]");
-      if (!button || !window.fetch) return; // let the plain form post work
-      event.preventDefault();
+  document.addEventListener("submit", async (event) => {
+    const form = event.target;
+    if (!form.matches(".nest-save-form")) return;
+    const button = form.querySelector("[data-save-toggle]");
+    if (!button || !window.fetch) return; // let the plain form post work
+    event.preventDefault();
 
-      const wasSaved = button.classList.contains("is-saved");
-      paint(button, !wasSaved); // optimistic: the tap feels instant
+    const wasSaved = button.classList.contains("is-saved");
+    paint(button, !wasSaved); // optimistic: the tap feels instant
 
-      try {
-        const response = await fetch(form.action, {
-          method: "POST",
-          body: new FormData(form),
-          headers: { "X-Requested-With": "fetch" },
-          credentials: "same-origin",
-        });
-        const data = await response.json();
-        if (!response.ok || !data.ok) throw new Error(data.error || "Could not save");
+    try {
+      const response = await fetch(form.action, {
+        method: "POST",
+        body: new FormData(form),
+        headers: { "X-Requested-With": "fetch" },
+        credentials: "same-origin",
+      });
+      const data = await response.json();
+      if (!response.ok || !data.ok) throw new Error(data.error || "Could not save");
 
-        paint(button, data.saved);
-        if (headerLink) {
-          headerLink.classList.toggle("is-saved", data.count > 0);
-          let count = headerLink.querySelector("span");
-          if (data.count > 0) {
-            if (!count) {
-              count = document.createElement("span");
-              headerLink.appendChild(count);
-            }
-            count.textContent = data.count;
-          } else if (count) {
-            count.remove();
+      paint(button, data.saved);
+      if (headerLink) {
+        headerLink.classList.toggle("is-saved", data.count > 0);
+        let count = headerLink.querySelector("span");
+        if (data.count > 0) {
+          if (!count) {
+            count = document.createElement("span");
+            headerLink.appendChild(count);
           }
+          count.textContent = data.count;
+        } else if (count) {
+          count.remove();
         }
-        if (data.saved) bump();
-      } catch (error) {
-        paint(button, wasSaved); // roll back so the heart never lies
       }
-    });
+      if (data.saved) bump();
+    } catch (error) {
+      paint(button, wasSaved); // roll back so the heart never lies
+    }
   });
 })();
