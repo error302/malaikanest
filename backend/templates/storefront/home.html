@@ -5,7 +5,7 @@
 {% block meta_description %}Shop baby and children's clothes at Malaika Nest. Browse by size, order for delivery in Kenya or pick up at Tawakal Toto Shop in Likoni, Mombasa.{% endblock %}
 
 {% block extra_head %}
-<link rel="stylesheet" href="{% static 'nest-home/storefront-home.css' %}?v=catalogue2">
+<link rel="stylesheet" href="{% static 'nest-home/storefront-home.css' %}?v=catalogue3">
 {% if active_banner.get_image_url %}
 <link rel="preload" as="image" href="{{ active_banner.get_image_url|cloudinary_auto }}" fetchpriority="high">
 {% elif active_banner.get_mobile_image_url %}
@@ -106,21 +106,4 @@
   </div>
 </section>
 {% endif %}
-
-<!-- Shopping Info -->
-<section class="coast-page shop-frame nest-shopping-info" aria-label="Delivery and pickup"
-         style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin-top: 32px;">
-  <a href="{% url 'storefront:delivery_returns' %}"
-     class="card-elevated"
-     style="display: flex; flex-direction: column; align-items: center; text-align: center; padding: 24px; text-decoration: none; gap: 8px; transition: all var(--transition-base);">
-    <strong style="font-size: 1.1rem; color: var(--coast-deep);">Kenya delivery</strong>
-    <span style="font-size: .95rem; color: var(--coast-muted);">Free from KES {{ free_shipping_threshold|floatformat:"-2g" }}</span>
-  </a>
-  <a href="{% url 'storefront:contact' %}"
-     class="card-elevated"
-     style="display: flex; flex-direction: column; align-items: center; text-align: center; padding: 24px; text-decoration: none; gap: 8px; transition: all var(--transition-base);">
-    <strong style="font-size: 1.1rem; color: var(--coast-deep);">Pick up in Likoni</strong>
-    <span style="font-size: .95rem; color: var(--coast-muted);">Tawakal Toto Shop, Mombasa</span>
-  </a>
-</section>
 {% endblock %}
