@@ -60,7 +60,9 @@ main h1:where(.font-serif) { font-size: clamp(2rem, 5vw, 3.4rem); line-height: 1
 }
 .shop-wordmark { grid-area: brand; display: grid; place-items: center; justify-self: center; padding-block: 8px; }
 .shop-wordmark img { display: block; width: 104px; height: 96px; object-fit: contain; }
-.shop-search { grid-area: search; display: flex; align-items: center; border-bottom: 1px solid #768697; min-width: 0; width: min(100%, 285px); background: transparent; }
+.shop-search { grid-area: search; display: flex; align-items: center; border: 0; border-bottom: 1px solid rgba(37, 60, 89, .3); border-radius: 0; min-width: 0; width: min(100%, 285px); background: transparent; box-shadow: none; transition: border-color 160ms ease; }
+.shop-search:focus-within { border-bottom-color: var(--shop-ink); box-shadow: none; }
+.shop-search :is(input, button):focus-visible { outline: 3px solid #48668c; outline-offset: -3px; border-radius: 4px; }
 .shop-search input { border: 0; padding: 8px 2px 8px 0; background: transparent; width: 100%; min-width: 0; min-height: 44px; font-size: .94rem; }
 .shop-search input::placeholder { color: var(--shop-muted); opacity: 1; }
 .shop-search button { display: grid; place-items: center; min-width: 44px; min-height: 44px; }
@@ -367,7 +369,6 @@ main :is([class~="border-[#EADBCE]"],[class~="border-[#8B6914]"]) { border-color
   main .coast-text-link { min-height: 44px !important; display: inline-flex; align-items: center; }
   main button:not(.sr-only), main select, main input[type="submit"] { min-height: 44px; }
   .shop-footer { margin-top: 24px; }
-  .nest-shopping-info { margin-top: 20px !important; gap: 10px !important; }
   .nest-pdp-block { margin-top: 16px; }
   .nest-pdp-form { margin-top: 16px; gap: 16px; }
   /* The sticky bar is the always-visible Add to Cart on phones; the in-page
@@ -744,6 +745,11 @@ main#main-content {
 }
 @media (min-width: 768px) {
   main#main-content { padding-bottom: 2.5rem; }
+}
+
+/* The footer already reserves clearance for the mobile dock. */
+main#main-content:has(> .boutique-hero, > .coast-catalog) {
+  padding-bottom: 0;
 }
 
 /* Hide scrollbars cleanly */
