@@ -275,6 +275,58 @@ class ProductListView(View):
         return render(request, "storefront/product_list.html", context)
 
 
+def related_products_for(product, limit=4):
+    """Related rail for the product page: same category first, then the rest
+    of the product's root category, then any published product.
+
+    A catalogue with many small leaf categories would otherwise leave the
+    rail empty on most pages, so each tier fills whatever the previous one
+    could not. Uses two or three bounded PK lookups plus one categories
+    read - no per-card queries.
+    """
+    base = (
+        Product.objects.filter(is_active=True, status=PUBLIC_STATUS)
+        .exclude(pk=product.pk)
+        .order_by("-featured", "-created_at", "pk")
+    )
+    picked = list(base.filter(category_id=product.category_id).values_list("pk", flat=True)[:limit])
+    if len(picked) < limit and product.category_id:
+        # Everything under the same root category: siblings and cousins.
+        parents = {}
+        children_map = {}
+        for pk, parent_id in Category.objects.values_list("pk", "parent_id"):
+            parents[pk] = parent_id
+            children_map.setdefault(parent_id, []).append(pk)
+        root = product.category_id
+        while parents.get(root):
+            root = parents[root]
+        family = set()
+        stack = [root]
+        while stack:
+            node = stack.pop()
+            if node in family:
+                continue
+            family.add(node)
+            stack.extend(children_map.get(node, []))
+        picked += list(
+            base.filter(category_id__in=family)
+            .exclude(pk__in=picked)
+            .values_list("pk", flat=True)[: limit - len(picked)]
+        )
+    if len(picked) < limit:
+        picked += list(
+            base.exclude(pk__in=picked).values_list("pk", flat=True)[: limit - len(picked)]
+        )
+
+    by_id = shopping_queryset(
+        Product.objects.filter(pk__in=picked).prefetch_related("images").select_related("category")
+    ).in_bulk(picked)
+    ordered = [by_id[pk] for pk in picked if pk in by_id]
+    for rel in ordered:
+        prepare_product(rel)
+    return ordered
+
+
 class ProductDetailView(View):
     def get(self, request, slug):
         product = get_object_or_404(
@@ -322,18 +374,9 @@ class ProductDetailView(View):
             default_variant = next((variant for variant in available_variants if variant.gallery), available_variants[0])
         initial_gallery = default_variant.gallery if default_variant else shared
 
-        # Related products in same category
-        related_products = (
-            shopping_queryset(
-                Product.objects.filter(
-                    category=product.category,
-                    is_active=True,
-                    status=PUBLIC_STATUS,
-                ).exclude(pk=product.pk)
-            )[:4]
-        )
-        for rel in related_products:
-            prepare_product(rel)
+        # Related products: same category, then same root, then anything
+        # published (see related_products_for) so the rail is never empty.
+        related_products = related_products_for(product)
 
         from apps.core.models import SiteSettings
         free_shipping_threshold = SiteSettings.get_free_shipping_threshold()
