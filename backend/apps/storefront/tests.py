@@ -147,6 +147,36 @@ class StorefrontCatalogueViewsTests(TestCase):
         self.assertNotContains(response, draft.name)
         self.assertNotContains(response, self.inactive_product.name)
 
+    def test_related_products_fill_from_root_category(self):
+        """A leaf category with no other products falls back to its root."""
+        leaf = Category.objects.create(name="Hoodies", slug="hoodies-test", parent=self.category)
+        product = Product.objects.create(
+            name="Solo Hoodie", slug="solo-hoodie", price=Decimal("1500.00"),
+            stock=5, category=leaf, is_active=True, status="published",
+        )
+        Inventory.objects.create(product=product, quantity=5)
+        cousin = Product.objects.create(
+            name="Cousin Outfit", slug="cousin-outfit", price=Decimal("1200.00"),
+            stock=3, category=self.category, is_active=True, status="published",
+        )
+        response = self.client.get(reverse("storefront:product_detail", args=[product.slug]))
+        related = list(response.context["related_products"])
+        self.assertEqual(related, [cousin, self.active_product])
+        self.assertNotIn(product, related)
+
+    def test_related_products_never_vanish_on_small_catalogue(self):
+        """An isolated category still gets a rail filled from the catalogue."""
+        stray = Category.objects.create(name="Gift Sets", slug="gift-sets-test")
+        product = Product.objects.create(
+            name="Lone Gift", slug="lone-gift", price=Decimal("900.00"),
+            stock=2, category=stray, is_active=True, status="published",
+        )
+        Inventory.objects.create(product=product, quantity=2)
+        response = self.client.get(reverse("storefront:product_detail", args=[product.slug]))
+        related = list(response.context["related_products"])
+        self.assertEqual(related, [self.active_product])
+        self.assertContains(response, 'class="pdp-related-rail"')
+
     def test_homepage_renders_active_categories_and_products(self):
         """Homepage returns 200, contains active categories and products, and excludes inactive ones."""
         response = self.client.get(reverse("storefront:home"))
