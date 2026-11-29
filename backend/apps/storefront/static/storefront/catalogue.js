@@ -62,7 +62,7 @@
         const updated = next.getElementById(input.id);
         if (updated && document.activeElement !== input) input.value = updated.value;
       });
-      if (link && location.href !== url) history.pushState(null, "", url);
+      if (link && location.href !== url) history.pushState({ catalogueUrl: url }, "", url);
 
       const updatedFilters = catalogue.querySelector(".coast-filter-menu");
       if (keepFilters) {
