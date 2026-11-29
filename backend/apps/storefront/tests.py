@@ -229,6 +229,20 @@ class StorefrontCatalogueViewsTests(TestCase):
         self.assertContains(response, "Green")
         self.assertContains(response, "0-3m")
 
+    def test_collection_toolbar_links_keep_other_filters_and_reset_page(self):
+        url = reverse("storefront:category_detail", args=[self.category.slug])
+        response = self.client.get(url, {"q": "Organic", "condition": "new", "sort": "name_desc", "page": 2})
+        context = response.context
+        self.assertEqual(context["selected_sort"], "name_desc")
+        category, condition, search = context["active_filters"]
+        self.assertNotIn("category=", category["href"])
+        self.assertIn("q=Organic", category["href"])
+        self.assertIn(f"category={self.category.slug}", condition["href"])
+        self.assertNotIn("condition=", condition["href"])
+        self.assertNotIn("q=", search["href"])
+        self.assertNotIn("page=", search["href"])
+        self.assertEqual(context["clear_filters_url"], "/products/?sort=name_desc")
+
     def test_product_detail_returns_404_for_missing_or_inactive(self):
         """Product detail returns 404 for missing or inactive products."""
         # Missing

@@ -90,8 +90,7 @@
     .dock-item { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; min-height: 44px; }
   </style>
   <link rel="stylesheet" href="{% static 'css/storefront.css' %}?v=coast">
-  <link rel="preload" as="style" href="{% static 'nest-home/coast.css' %}?v=coast21" onload="this.onload=null;this.rel='stylesheet'">
-  <noscript><link rel="stylesheet" href="{% static 'nest-home/coast.css' %}?v=coast21"></noscript>
+  <link rel="stylesheet" href="{% static 'nest-home/coast.css' %}?v=coast22">
 
   <style>
     :root {
@@ -237,8 +236,7 @@
     ]
   }
   </script>
-  <link rel="preload" as="style" href="{% static 'nest-home/storefront-design.css' %}?v=coast29" onload="this.onload=null;this.rel='stylesheet'">
-  <noscript><link rel="stylesheet" href="{% static 'nest-home/storefront-design.css' %}?v=coast29"></noscript>
+  <link rel="stylesheet" href="{% static 'nest-home/storefront-design.css' %}?v=coast30">
   <link rel="preload" as="image" href="{% static 'nest-home/coastal-campaign-mobile.webp' %}" fetchpriority="high" media="(max-width: 640px)">
   {% block extra_head %}{% endblock %}
 </head>
@@ -409,7 +407,7 @@
     </div>
   </nav>
 
-  <script src="{% static 'storefront/browser.js' %}" defer></script>
+  <script src="{% static 'storefront/browser.js' %}?v=2" defer></script>
   {% block extra_scripts %}{% endblock %}
 </body>
 </html>

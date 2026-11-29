@@ -60,6 +60,32 @@ test("category modal traps focus, closes with Escape and returns focus", async (
   await page.keyboard.press("Escape"); await expect(page.getByRole("dialog")).not.toBeVisible(); await expect(opener).toBeFocused();
 });
 
+test("product filters and sorting share a row and keep each other's selections", async ({ page }) => {
+  await mock(page);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/static/adminapp/#products");
+  const filters = page.getByRole("button", { name: "Filters" });
+  const sort = page.getByRole("combobox", { name: "Sort by" });
+  await expect(sort).toBeVisible();
+  expect(Math.abs((await filters.boundingBox())!.y - (await sort.boundingBox())!.y)).toBeLessThan(3);
+  await expect(page.getByLabel("Search products")).toBeHidden();
+  await filters.click();
+  await Promise.all([
+    page.waitForRequest(request => new URL(request.url()).searchParams.get("age") === "6-8y"),
+    page.getByRole("combobox", { name: "Age", exact: true }).selectOption("6-8y"),
+  ]);
+  await Promise.all([
+    page.waitForRequest(request => {
+      const search = new URL(request.url()).searchParams;
+      return search.get("age") === "6-8y" && search.get("sort") === "price_asc";
+    }),
+    sort.selectOption("price_asc"),
+  ]);
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(sort).toHaveValue("price_asc");
+  await noOverflow(page);
+});
+
 test("overview opens the new product form and requests the selected payment period", async ({ page }) => {
   await mock(page);
   await page.setViewportSize({ width: 360, height: 780 });

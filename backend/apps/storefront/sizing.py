@@ -5,6 +5,21 @@ from django.db.models.functions import Coalesce
 from apps.products.models import Product, ProductVariant
 
 
+AVAILABLE_SIMPLE_STOCK = Coalesce(F("inventory__quantity"), F("stock")) - Coalesce(F("inventory__reserved"), 0)
+
+
+def filter_available(queryset, *, colour=""):
+    variants = ProductVariant.objects.filter(product_id=OuterRef("pk"))
+    available = variants.filter(is_active=True, inventory__quantity__gt=F("inventory__reserved"))
+    if colour:
+        return queryset.filter(Exists(available.filter(color__iexact=colour)))
+    return queryset.alias(
+        _has_variants=Exists(variants),
+        _available_variant=Exists(available),
+        _simple_stock=AVAILABLE_SIMPLE_STOCK,
+    ).filter(Q(_available_variant=True) | Q(_has_variants=False, _simple_stock__gt=0))
+
+
 def shopping_queryset(queryset):
     return queryset.select_related('inventory').prefetch_related(
         Prefetch('variants', queryset=ProductVariant.objects.all().select_related('inventory'), to_attr='all_shop_variants'),
@@ -40,7 +55,7 @@ AGE_RANGE_MATCHES = {
 }
 
 
-def filter_size(queryset, size, *, in_stock=True, match_age_range=False):
+def filter_size(queryset, size, *, in_stock=True, match_age_range=False, colour=""):
     if not size:
         return queryset
     target_sizes = {*AGE_INTERVAL_MAP.get(size.lower(), ()), size}
@@ -53,9 +68,11 @@ def filter_size(queryset, size, *, in_stock=True, match_age_range=False):
     if in_stock:
         matching = matching.filter(inventory__quantity__gt=F('inventory__reserved'))
         simple &= Q(_simple_stock__gt=0)
+    if colour:
+        return queryset.filter(Exists(matching.filter(color__iexact=colour)))
     return queryset.annotate(
         _has_variants=Exists(any_variant), _matching_size=Exists(matching),
-        _simple_stock=Coalesce(F('inventory__quantity'), F('stock')) - Coalesce(F('inventory__reserved'), 0),
+        _simple_stock=AVAILABLE_SIMPLE_STOCK,
     ).filter(Q(_matching_size=True) | (Q(_has_variants=False) & simple))
 
 

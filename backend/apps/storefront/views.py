@@ -4,15 +4,16 @@ from functools import reduce
 from operator import and_, or_
 
 from django.core.paginator import Paginator
-from django.db.models import Case, IntegerField, Q, Value, When
+from django.db.models import Case, Exists, IntegerField, OuterRef, Q, Value, When
 from django.shortcuts import get_object_or_404, render
+from django.urls import reverse
 from django.views import View
 
 from decimal import Decimal
 
 from apps.orders.models import get_delivery_fee_for_region
-from apps.products.models import Banner, Category, Product
-from .sizing import filter_size, prepare_product, shopping_queryset
+from apps.products.models import Banner, Category, Product, ProductVariant
+from .sizing import filter_available, filter_size, prepare_product, shopping_queryset
 from .views_wishlist import get_wishlist_ids
 
 FREE_SHIPPING_THRESHOLD = Decimal("10000.00")
@@ -118,6 +119,19 @@ class HomeView(View):
 
 
 class ProductListView(View):
+    SORTS = (
+        ("-created_at", "Newest first", "-created_at"),
+        ("price_asc", "Price: low to high", "price"),
+        ("price_desc", "Price: high to low", "-price"),
+        ("name", "Name: A–Z", "name"),
+        ("name_desc", "Name: Z–A", "-name"),
+    )
+    PRICES = (
+        ("under-500", "Under KES 500", Q(price__lt=500)),
+        ("500-999", "KES 500 to under 1,000", Q(price__gte=500, price__lt=1000)),
+        ("1000-plus", "KES 1,000 and above", Q(price__gte=1000)),
+    )
+
     def get(self, request, category_slug=None):
         all_products = Product.objects.filter(is_active=True, status=PUBLIC_STATUS)
         queryset = (
@@ -134,13 +148,32 @@ class ProductListView(View):
                 descendant_ids = selected_category.descendant_ids(include_self=True)
                 queryset = queryset.filter(category_id__in=descendant_ids)
 
+        colour = request.GET.get("colour", "").strip()
         age_param = request.GET.get("age")
         if age_param:
-            queryset = filter_size(queryset, age_param, match_age_range=True)
+            queryset = filter_size(queryset, age_param, match_age_range=True, colour=colour)
 
         condition_param = request.GET.get("condition")
         if condition_param in ("new", "mtumba"):
             queryset = queryset.filter(condition=condition_param)
+
+        price = request.GET.get("price")
+        for value, _, price_filter in self.PRICES:
+            if price == value:
+                queryset = queryset.filter(price_filter)
+        availability = request.GET.get("availability")
+        if availability == "in-stock":
+            queryset = filter_available(queryset, colour=colour)
+
+        colours = list(
+            ProductVariant.objects.filter(product__in=all_products, is_active=True)
+            .exclude(color="").order_by("color").values_list("color", flat=True).distinct()
+        )
+        if colour:
+            matches_colour = ProductVariant.objects.filter(
+                product_id=OuterRef("pk"), is_active=True, color__iexact=colour,
+            )
+            queryset = queryset.filter(Exists(matches_colour))
 
         query = request.GET.get("q", "").strip()
         search_suggestions = []
@@ -151,20 +184,15 @@ class ProductListView(View):
             )
             search_suggestions = [prepare_product(p) for p in suggestions]
 
-        sort = request.GET.get("sort", "-created_at")
+        sort_options = {value: (label, field) for value, label, field in self.SORTS}
+        requested_sort = request.GET.get("sort")
+        sort = requested_sort if requested_sort in sort_options else "-created_at"
         size_param = request.GET.get('size', '').strip()
         if size_param:
-            queryset = filter_size(queryset, size_param)
+            queryset = filter_size(queryset, size_param, colour=colour)
         queryset = shopping_queryset(queryset)
-        if sort == "price_asc":
-            ordering = ["price"]
-        elif sort == "price_desc":
-            ordering = ["-price"]
-        elif sort == "name":
-            ordering = ["name"]
-        else:
-            ordering = ["-created_at"]
-        if query and exact_search_hits:
+        ordering = [sort_options[sort][1], "pk"]
+        if query and exact_search_hits and not requested_sort:
             ordering.insert(0, "-_search_rank")
         queryset = queryset.order_by(*ordering)
 
@@ -175,10 +203,52 @@ class ProductListView(View):
             prepare_product(product)
         pagination_params = request.GET.copy()
         pagination_params.pop('page', None)
-        sort_params = pagination_params.copy()
-        sort_params.pop('sort', None)
-
         categories = Category.storefront_roots()
+        catalogue_url = reverse("storefront:product_list")
+        params = pagination_params.copy()
+        if selected_category:
+            params["category"] = selected_category.full_slug
+
+        def catalogue_link(key=None, value=None):
+            link_params = params.copy()
+            if key:
+                link_params.pop(key, None)
+                if value:
+                    link_params[key] = value
+            else:
+                link_params.clear()
+                if requested_sort:
+                    link_params["sort"] = sort
+            query_string = link_params.urlencode()
+            return f"{catalogue_url}?{query_string}" if query_string else catalogue_url
+
+        category_options = [(cat.full_slug, cat.name) for cat in categories]
+        if selected_category and selected_category.parent_id:
+            category_options.append((selected_category.full_slug, selected_category.name))
+        filter_groups = []
+        active_filters = []
+        for key, label, choices in (
+            ("category", "Category", category_options),
+            ("age", "Age", Product.AGE_SIZE_CHOICES),
+            ("size", "Size", Product.SHOP_SIZE_CHOICES),
+            ("condition", "Condition", (("new", "Brand New"), ("mtumba", "Pre-loved"))),
+            ("price", "Price", [(value, title) for value, title, _ in self.PRICES]),
+            ("availability", "Availability", (("in-stock", "In stock"),)),
+            ("colour", "Colour", [(value, value) for value in colours]),
+        ):
+            current = params.get(key, "")
+            if not choices and not current:
+                continue
+            options = [
+                {"label": title, "href": catalogue_link(key, value), "selected": current == value, "value": value}
+                for value, title in [("", "Any"), *choices]
+            ]
+            if current:
+                display = dict(choices).get(current, current)
+                active_filters.append({"label": f"{label}: {display}", "href": catalogue_link(key)})
+            filter_groups.append({"key": key, "label": label, "options": options, "active": bool(current)})
+        if query:
+            active_filters.append({"label": f"Search: {query}", "href": catalogue_link("q")})
 
         context = {
             "products": page_obj,
@@ -193,9 +263,14 @@ class ProductListView(View):
             "selected_condition": condition_param,
             "total_count": paginator.count,
             "selected_size": size_param,
-            "size_choices": Product.SHOP_SIZE_CHOICES,
+            "filter_groups": filter_groups,
+            "active_filters": active_filters,
+            "clear_filters_url": catalogue_link(),
+            "sort_options": [
+                {"label": label, "href": catalogue_link("sort", value), "selected": sort == value}
+                for value, label, _ in self.SORTS
+            ],
             "pagination_query": pagination_params.urlencode(),
-            "sort_query": sort_params.urlencode(),
         }
         return render(request, "storefront/product_list.html", context)
 

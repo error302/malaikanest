@@ -391,6 +391,12 @@ dialog::backdrop { background: rgba(27, 48, 74, 0.55); }
 
 /* ---------- Product list ---------- */
 .products-heading { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.products-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-block: 12px 16px; }
+.products-toolbar .sub { margin: 0; }
+.products-toolbar-controls { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.products-toolbar-controls :is(button, select) { min-height: 44px; }
+.products-toolbar-controls button { white-space: nowrap; }
+.products-toolbar-controls select { max-width: min(40vw, 180px); }
 .product-filters {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
@@ -400,6 +406,7 @@ dialog::backdrop { background: rgba(27, 48, 74, 0.55); }
 }
 .product-filters .field { min-width: 0; margin: 0; }
 .product-filters .btn { justify-self: start; }
+.product-filters[hidden] { display: none; }
 .product-list { padding: 0; margin: 0; list-style: none; }
 .product-list li {
   display: grid;

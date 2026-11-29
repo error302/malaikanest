@@ -251,33 +251,6 @@ main h3 { letter-spacing: -.015em; line-height: 1.25; }
   flex-shrink: 0;
 }
 
-/* Catalog page - refined */
-.coast-catalog {
-  padding-block: clamp(24px, 5vw, 64px);
-}
-.coast-catalog-intro {
-  padding: clamp(24px, 5vw, 56px);
-  border-radius: var(--radius-xl);
-  background: var(--coast-mint);
-  margin-bottom: 28px;
-  border: 1px solid var(--coast-line);
-}
-.coast-catalog-intro h1 {
-  font-size: clamp(2.4rem, 7vw, 5rem);
-  font-weight: 800;
-  line-height: 1;
-  overflow-wrap: anywhere;
-  letter-spacing: -.05em;
-}
-.coast-catalog-intro .nest-catalog-heading {
-  text-align: left;
-  margin: 0;
-}
-.coast-catalog-intro .nest-catalog-heading p {
-  color: var(--coast-muted);
-  font-size: 1rem;
-  line-height: 1.6;
-}
 .coast-catalog .nest-size-filter {
   background: #f4f9f1;
   margin-bottom: 20px;
@@ -351,9 +324,6 @@ main :is([class~="border-[#EADBCE]"],[class~="border-[#8B6914]"]) {
 main h1:where(.font-serif) {
   font-size: clamp(2.2rem, 5.5vw, 3.8rem);
   line-height: 1.02;
-}
-main .coast-catalog-intro h1 {
-  font-size: clamp(2.4rem, 7vw, 5rem);
 }
 .floating-bottom-dock {
   border-color: var(--coast-line) !important;
@@ -640,8 +610,6 @@ main .coast-catalog-intro h1 {
   .shop-footer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
   .coast-empty { flex-wrap: wrap; text-align: center; }
   .coast-empty .coast-button { width: 100%; }
-  .coast-catalog-intro { text-align: center; }
-  .coast-catalog-intro .nest-catalog-heading { text-align: center; }
 }
 @media (max-width: 400px) {
   .coast-empty .coast-button { width: 100%; }

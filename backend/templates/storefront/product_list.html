@@ -1,12 +1,12 @@
 {% extends "storefront/base.html" %}
-{% load cloudinary_tags %}
+{% load cloudinary_tags static %}
 
 {% block title %}
   {% if selected_category %}{{ selected_category.name }} — {% endif %}Products · Malaika Nest
 {% endblock %}
 
 {% block content %}
-<div class="shop-frame coast-catalog">
+<div class="shop-frame coast-catalog" data-catalogue>
 
   <!-- Compact collection header -->
   <div class="coast-catalog-intro">
@@ -24,91 +24,53 @@
       <h1>
         {% if selected_condition == "mtumba" %}Pre-loved kidswear{% elif selected_condition == "new" %}Brand New{% elif selected_category %}{{ selected_category.name }}{% elif search_query %}Search: "{{ search_query }}"{% else %}Shop baby &amp; kidswear{% endif %}
       </h1>
-      <p>{{ total_count }} item{{ total_count|pluralize }}</p>
     </div>
   </div>
 
-  <!-- Shopping toolbar: count (left) · filters + sort (right) -->
   <div class="coast-catalog-toolbar">
     <span class="coast-catalog-count" aria-live="polite">{{ total_count }} item{{ total_count|pluralize }}</span>
-
     <div class="coast-catalog-tools">
-      <!-- Filters -->
-      <details class="coast-filter-menu">
+      <details class="coast-filter-menu" data-catalogue-menu="filters">
         <summary class="coast-filter-trigger">
-          Filters
-          {% if selected_size or selected_category or selected_age or selected_condition %}<span class="boutique-filters-count">on</span>{% endif %}
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 6h5m4 0h9M3 12h10m4 0h4M3 18h3m4 0h11M8 3v6m9 0v6m-7 0v6"/></svg>
+          Filters{% if active_filters %} <span class="coast-filter-count">{{ active_filters|length }}</span>{% endif %}
         </summary>
         <div class="coast-filter-panel" role="group" aria-label="Product filters">
-          <form method="get" class="nest-size-filter">
-            {% if selected_category %}<input type="hidden" name="category" value="{{ selected_category.slug }}">{% endif %}
-            {% if selected_age %}<input type="hidden" name="age" value="{{ selected_age }}">{% endif %}
-            {% if selected_condition %}<input type="hidden" name="condition" value="{{ selected_condition }}">{% endif %}
-            {% if search_query %}<input type="hidden" name="q" value="{{ search_query }}">{% endif %}
-            <input type="hidden" name="sort" value="{{ selected_sort }}">
-
-            <details{% if selected_size %} open{% endif %}>
-              <summary class="coast-size-toggle">Shop by size</summary>
-              <fieldset aria-label="Choose a size">
-                <div class="nest-size-options">
-                  <button type="submit" class="nest-size-option" name="size" value="" aria-pressed="{% if not selected_size %}true{% else %}false{% endif %}">All sizes</button>
-                  {% for value, label in size_choices %}
-                  <button type="submit" class="nest-size-option{% if selected_size == value %} active{% endif %}" name="size" value="{{ value }}" aria-pressed="{% if selected_size == value %}true{% else %}false{% endif %}">{{ label }}</button>
-                  {% endfor %}
-                </div>
-              </fieldset>
+          <div class="coast-filter-heading">
+            <strong>Filters</strong>
+            <button type="button" data-catalogue-close>Done</button>
+          </div>
+          {% for group in filter_groups %}
+            <details class="coast-filter-group" data-filter-group="{{ group.key }}"{% if group.active %} open{% endif %}>
+              <summary>{{ group.label }}</summary>
+              <div class="coast-filter-options">
+                {% for option in group.options %}
+                  <a href="{{ option.href }}" class="coast-filter-chip{% if option.selected %} is-active{% endif %}" {% if option.selected %}aria-current="true"{% endif %} data-catalogue-link data-filter-option="{{ option.value }}">{{ option.label }}</a>
+                {% endfor %}
+              </div>
             </details>
-          </form>
-
-          <details class="boutique-category-filter"{% if selected_category %} open{% endif %}>
-            <summary class="coast-size-toggle">Shop by category</summary>
-            <div class="boutique-category-list">
-              <a href="{% url 'storefront:product_list' %}" {% if not selected_category %}aria-current="page"{% endif %} class="coast-filter-chip-link">All Categories</a>
-              {% for cat in categories %}
-                <a href="{% url 'storefront:category_detail' category_slug=cat.slug %}" {% if selected_category.slug == cat.slug %}aria-current="page"{% endif %} class="coast-filter-chip-link">{{ cat.name }}</a>
-              {% endfor %}
-            </div>
-          </details>
-
-          <form method="get" class="coast-condition-filter" id="condition-filter">
-            {% if selected_size %}<input type="hidden" name="size" value="{{ selected_size }}">{% endif %}
-            {% if selected_category %}<input type="hidden" name="category" value="{{ selected_category.slug }}">{% endif %}
-            {% if selected_age %}<input type="hidden" name="age" value="{{ selected_age }}">{% endif %}
-            {% if search_query %}<input type="hidden" name="q" value="{{ search_query }}">{% endif %}
-            <input type="hidden" name="sort" value="{{ selected_sort }}">
-            <span class="coast-filter-label">Condition</span>
-            <div class="coast-condition-options">
-              <button type="submit" name="condition" value="" aria-pressed="{% if not selected_condition %}true{% else %}false{% endif %}" class="coast-filter-chip{% if not selected_condition %} is-active{% endif %}">All</button>
-              <button type="submit" name="condition" value="new" aria-pressed="{% if selected_condition == 'new' %}true{% else %}false{% endif %}" class="coast-filter-chip{% if selected_condition == 'new' %} is-active{% endif %}">Brand New</button>
-              <button type="submit" name="condition" value="mtumba" aria-pressed="{% if selected_condition == 'mtumba' %}true{% else %}false{% endif %}" class="coast-filter-chip{% if selected_condition == 'mtumba' %} is-active{% endif %}">Pre-Loved</button>
-            </div>
-          </form>
+          {% endfor %}
         </div>
       </details>
 
-      <!-- Sort -->
-      <details class="coast-sort-menu">
-        <summary class="coast-age-nav coast-sort-trigger">
-          Sort: {% if selected_sort == "price_asc" %}Price low–high{% elif selected_sort == "price_desc" %}Price high–low{% elif selected_sort == "name" %}Name A–Z{% else %}Newest{% endif %}
-        </summary>
-        <ul class="coast-age-list coast-sort-list">
-          <li><a href="?{% if sort_query %}{{ sort_query }}&amp;{% endif %}sort=-created_at" {% if selected_sort == "-created_at" %}aria-current="true"{% endif %}>Newest first</a></li>
-          <li><a href="?{% if sort_query %}{{ sort_query }}&amp;{% endif %}sort=price_asc" {% if selected_sort == "price_asc" %}aria-current="true"{% endif %}>Price: low to high</a></li>
-          <li><a href="?{% if sort_query %}{{ sort_query }}&amp;{% endif %}sort=price_desc" {% if selected_sort == "price_desc" %}aria-current="true"{% endif %}>Price: high to low</a></li>
-          <li><a href="?{% if sort_query %}{{ sort_query }}&amp;{% endif %}sort=name" {% if selected_sort == "name" %}aria-current="true"{% endif %}>Name (A–Z)</a></li>
+      <details class="coast-sort-menu" data-catalogue-menu="sort">
+        <summary class="coast-sort-trigger">Sort by</summary>
+        <ul class="coast-sort-list">
+          {% for option in sort_options %}
+            <li><a href="{{ option.href }}" {% if option.selected %}aria-current="true"{% endif %} data-catalogue-link>{{ option.label }}</a></li>
+          {% endfor %}
         </ul>
       </details>
     </div>
   </div>
 
-  <!-- Active filter chips -->
-  {% if selected_size or selected_category or selected_age or selected_condition or search_query %}
-  <div class="coast-active-filters">
-    {% if selected_size %}<a class="coast-filter-chip is-active" href="?{% if sort_query %}{{ sort_query }}&amp;{% endif %}{% if selected_category %}category={{ selected_category.slug }}&amp;{% endif %}{% if selected_age %}age={{ selected_age }}&amp;{% endif %}{% if selected_condition %}condition={{ selected_condition }}&amp;{% endif %}sort={{ selected_sort }}">Size: {{ selected_size }} ×</a>{% endif %}
-    {% if selected_category %}<a class="coast-filter-chip is-active" href="?{% if sort_query %}{{ sort_query }}&amp;{% endif %}{% if selected_size %}size={{ selected_size }}&amp;{% endif %}{% if selected_age %}age={{ selected_age }}&amp;{% endif %}{% if selected_condition %}condition={{ selected_condition }}&amp;{% endif %}sort={{ selected_sort }}">Category: {{ selected_category.name }} ×</a>{% endif %}
-    {% if selected_condition %}<a class="coast-filter-chip is-active" href="?{% if sort_query %}{{ sort_query }}&amp;{% endif %}{% if selected_size %}size={{ selected_size }}&amp;{% endif %}{% if selected_category %}category={{ selected_category.slug }}&amp;{% endif %}{% if selected_age %}age={{ selected_age }}&amp;{% endif %}sort={{ selected_sort }}">Condition: {{ selected_condition }} ×</a>{% endif %}
-    <a class="coast-clear-filters" href="{% url 'storefront:product_list' %}">Clear all</a>
-  </div>
+  {% if active_filters %}
+    <div class="coast-active-filters" aria-label="Active filters">
+      {% for filter in active_filters %}
+        <a class="coast-filter-chip is-active" href="{{ filter.href }}" data-catalogue-link aria-label="Remove {{ filter.label }}">{{ filter.label }} <span aria-hidden="true">×</span></a>
+      {% endfor %}
+      <a class="coast-clear-filters" href="{{ clear_filters_url }}" data-catalogue-link>Clear all</a>
+    </div>
   {% endif %}
 
   {% if selected_condition == 'mtumba' %}
@@ -141,7 +103,7 @@
       {% else %}
         <div class="coast-empty" style="grid-column: 1 / -1;">
           <div>
-            {% if search_query or selected_category or selected_age or selected_size or selected_condition %}
+            {% if active_filters %}
               <h2>No clothes match these filters</h2>
               <p>Try another size or browse all clothes.</p>
             {% else %}
@@ -149,8 +111,8 @@
               <p>Ask us what's available in Likoni while we add clothes to the online shop.</p>
             {% endif %}
           </div>
-          {% if search_query or selected_category or selected_age or selected_size or selected_condition %}
-            <a class="coast-button" href="{% url 'storefront:product_list' %}">Clear filters</a>
+          {% if active_filters %}
+            <a class="coast-button" href="{{ clear_filters_url }}" data-catalogue-link>Clear filters</a>
           {% else %}
             <a class="coast-button coast-button-mango" href="{{ whatsapp_url }}">Ask on WhatsApp</a>
           {% endif %}
@@ -180,21 +142,8 @@
 
 </div>
 
-<script>
-(function () {
-  function closeAll() {
-    document.querySelectorAll('.coast-sort-menu[open], .coast-filter-menu[open]').forEach(function (el) { el.removeAttribute('open'); });
-  }
-  document.addEventListener('click', function (e) {
-    var t = e.target;
-    if (!t.closest('.coast-sort-menu') && !t.closest('.coast-filter-menu')) closeAll();
-  });
-  document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') closeAll();
-  });
-  document.querySelectorAll('.coast-sort-list a').forEach(function (a) {
-    a.addEventListener('click', function () { closeAll(); });
-  });
-})();
-</script>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{% static 'storefront/catalogue.js' %}" defer></script>
 {% endblock %}
