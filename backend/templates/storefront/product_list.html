@@ -8,32 +8,90 @@
 {% block content %}
 <div class="shop-frame coast-catalog">
 
-  <!-- Breadcrumbs & Heading -->
+  <!-- Compact collection header -->
   <div class="coast-catalog-intro">
-    <div style="font-size: .8rem; color: var(--coast-muted); margin-bottom: 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
+    <nav aria-label="Breadcrumb" class="coast-breadcrumbs">
       <a href="{% url 'storefront:home' %}" class="coast-text-link" style="min-height: auto; text-decoration: none;">Home</a>
-      <span>/</span>
+      <span aria-hidden="true">/</span>
       <a href="{% url 'storefront:product_list' %}" class="coast-text-link" style="min-height: auto; text-decoration: none;">Products</a>
       {% if selected_category %}
-        <span>/</span>
+        <span aria-hidden="true">/</span>
         <span style="font-weight: 600; color: var(--coast-deep);">{{ selected_category.name }}</span>
       {% endif %}
+    </nav>
+
+    <div class="nest-catalog-heading">
+      <h1>
+        {% if selected_condition == "mtumba" %}Pre-loved kidswear{% elif selected_condition == "new" %}Brand New{% elif selected_category %}{{ selected_category.name }}{% elif search_query %}Search: "{{ search_query }}"{% else %}Shop baby &amp; kidswear{% endif %}
+      </h1>
+      <p>{{ total_count }} item{{ total_count|pluralize }}</p>
     </div>
+  </div>
 
-    <div style="display: flex; flex-direction: column; gap: 16px;">
-      <div class="nest-catalog-heading" style="text-align: left;">
-        <h1 style="font-family: var(--coast-heading); font-weight: 800; color: var(--coast-deep);">
-          {% if selected_condition == "mtumba" %}Pre-loved kidswear{% elif selected_condition == "new" %}Brand New{% elif selected_category %}{{ selected_category.name }}{% elif search_query %}Search: "{{ search_query }}"{% else %}Shop baby & kidswear{% endif %}
-        </h1>
-        <p style="margin-top: 8px; color: var(--coast-muted); font-size: .95rem;">{{ total_count }} item{{ total_count|pluralize }}</p>
-      </div>
+  <!-- Shopping toolbar: count (left) · filters + sort (right) -->
+  <div class="coast-catalog-toolbar">
+    <span class="coast-catalog-count" aria-live="polite">{{ total_count }} item{{ total_count|pluralize }}</span>
 
-      <!-- Sorting: link menu, not a native <select> (whose option list covered the phone screen) -->
+    <div class="coast-catalog-tools">
+      <!-- Filters -->
+      <details class="coast-filter-menu">
+        <summary class="coast-filter-trigger">
+          Filters
+          {% if selected_size or selected_category or selected_age or selected_condition %}<span class="boutique-filters-count">on</span>{% endif %}
+        </summary>
+        <div class="coast-filter-panel" role="group" aria-label="Product filters">
+          <form method="get" class="nest-size-filter">
+            {% if selected_category %}<input type="hidden" name="category" value="{{ selected_category.slug }}">{% endif %}
+            {% if selected_age %}<input type="hidden" name="age" value="{{ selected_age }}">{% endif %}
+            {% if selected_condition %}<input type="hidden" name="condition" value="{{ selected_condition }}">{% endif %}
+            {% if search_query %}<input type="hidden" name="q" value="{{ search_query }}">{% endif %}
+            <input type="hidden" name="sort" value="{{ selected_sort }}">
+
+            <details{% if selected_size %} open{% endif %}>
+              <summary class="coast-size-toggle">Shop by size</summary>
+              <fieldset aria-label="Choose a size">
+                <div class="nest-size-options">
+                  <button type="submit" class="nest-size-option" name="size" value="" aria-pressed="{% if not selected_size %}true{% else %}false{% endif %}">All sizes</button>
+                  {% for value, label in size_choices %}
+                  <button type="submit" class="nest-size-option{% if selected_size == value %} active{% endif %}" name="size" value="{{ value }}" aria-pressed="{% if selected_size == value %}true{% else %}false{% endif %}">{{ label }}</button>
+                  {% endfor %}
+                </div>
+              </fieldset>
+            </details>
+          </form>
+
+          <details class="boutique-category-filter"{% if selected_category %} open{% endif %}>
+            <summary class="coast-size-toggle">Shop by category</summary>
+            <div class="boutique-category-list">
+              <a href="{% url 'storefront:product_list' %}" {% if not selected_category %}aria-current="page"{% endif %} class="coast-filter-chip-link">All Categories</a>
+              {% for cat in categories %}
+                <a href="{% url 'storefront:category_detail' category_slug=cat.slug %}" {% if selected_category.slug == cat.slug %}aria-current="page"{% endif %} class="coast-filter-chip-link">{{ cat.name }}</a>
+              {% endfor %}
+            </div>
+          </details>
+
+          <form method="get" class="coast-condition-filter" id="condition-filter">
+            {% if selected_size %}<input type="hidden" name="size" value="{{ selected_size }}">{% endif %}
+            {% if selected_category %}<input type="hidden" name="category" value="{{ selected_category.slug }}">{% endif %}
+            {% if selected_age %}<input type="hidden" name="age" value="{{ selected_age }}">{% endif %}
+            {% if search_query %}<input type="hidden" name="q" value="{{ search_query }}">{% endif %}
+            <input type="hidden" name="sort" value="{{ selected_sort }}">
+            <span class="coast-filter-label">Condition</span>
+            <div class="coast-condition-options">
+              <button type="submit" name="condition" value="" aria-pressed="{% if not selected_condition %}true{% else %}false{% endif %}" class="coast-filter-chip{% if not selected_condition %} is-active{% endif %}">All</button>
+              <button type="submit" name="condition" value="new" aria-pressed="{% if selected_condition == 'new' %}true{% else %}false{% endif %}" class="coast-filter-chip{% if selected_condition == 'new' %} is-active{% endif %}">Brand New</button>
+              <button type="submit" name="condition" value="mtumba" aria-pressed="{% if selected_condition == 'mtumba' %}true{% else %}false{% endif %}" class="coast-filter-chip{% if selected_condition == 'mtumba' %} is-active{% endif %}">Pre-Loved</button>
+            </div>
+          </form>
+        </div>
+      </details>
+
+      <!-- Sort -->
       <details class="coast-sort-menu">
         <summary class="coast-age-nav coast-sort-trigger">
           Sort: {% if selected_sort == "price_asc" %}Price low–high{% elif selected_sort == "price_desc" %}Price high–low{% elif selected_sort == "name" %}Name A–Z{% else %}Newest{% endif %}
         </summary>
-        <ul class="coast-age-list">
+        <ul class="coast-age-list coast-sort-list">
           <li><a href="?{% if sort_query %}{{ sort_query }}&amp;{% endif %}sort=-created_at" {% if selected_sort == "-created_at" %}aria-current="true"{% endif %}>Newest first</a></li>
           <li><a href="?{% if sort_query %}{{ sort_query }}&amp;{% endif %}sort=price_asc" {% if selected_sort == "price_asc" %}aria-current="true"{% endif %}>Price: low to high</a></li>
           <li><a href="?{% if sort_query %}{{ sort_query }}&amp;{% endif %}sort=price_desc" {% if selected_sort == "price_desc" %}aria-current="true"{% endif %}>Price: high to low</a></li>
@@ -43,149 +101,100 @@
     </div>
   </div>
 
-  <div class="boutique-catalog-body">
-    <aside class="boutique-filter-panel" aria-label="Product filters" style="position: sticky; top: 100px;">
-      <details class="boutique-filters" open>
-        <summary class="boutique-filters-summary">
-          Filters
-          {% if selected_size or selected_category or selected_age or selected_condition %}<span class="boutique-filters-count">on</span>{% endif %}
-        </summary>
-
-      <form method="get" class="nest-size-filter">
-        {% if selected_category %}<input type="hidden" name="category" value="{{ selected_category.slug }}">{% endif %}
-        {% if selected_age %}<input type="hidden" name="age" value="{{ selected_age }}">{% endif %}
-        {% if selected_condition %}<input type="hidden" name="condition" value="{{ selected_condition }}">{% endif %}
-        {% if search_query %}<input type="hidden" name="q" value="{{ search_query }}">{% endif %}
-        <input type="hidden" name="sort" value="{{ selected_sort }}">
-        <details{% if selected_size %} open{% endif %}>
-          <summary class="coast-size-toggle">Shop by size</summary>
-          <fieldset aria-label="Choose a size">
-          <div class="nest-size-options">
-            <button type="submit" class="nest-size-option" name="size" value="" aria-pressed="{% if not selected_size %}true{% else %}false{% endif %}">All sizes</button>
-            {% for value, label in size_choices %}
-            <button type="submit" class="nest-size-option{% if selected_size == value %} active{% endif %}" name="size" value="{{ value }}" aria-pressed="{% if selected_size == value %}true{% else %}false{% endif %}">{{ label }}</button>
-            {% endfor %}
-          </div>
-          <p style="margin-top: 12px; font-size: .8rem; color: var(--coast-muted); line-height: 1.5;">Choose a size to see items with stock available. Check each item's measurements for the best fit.</p>
-          </fieldset>
-        </details>
-      </form>
-
-      <details class="boutique-category-filter"{% if selected_category %} open{% endif %}
-               style="margin-top: 20px; background: #f4f9f1; border: 1px solid var(--coast-line); border-radius: var(--radius-lg); padding: 16px;">
-        <summary style="font-weight: 700; color: var(--coast-deep); cursor: pointer; min-height: 48px; display: flex; align-items: center;">Shop by category</summary>
-        <div class="boutique-category-list" style="margin-top: 12px; display: flex; flex-direction: column; gap: 8px;">
-        <a
-          href="{% url 'storefront:product_list' %}"
-          {% if not selected_category %}aria-current="page"{% endif %}
-          class="px-4 py-2.5 min-h-[44px] inline-flex items-center rounded-full border whitespace-nowrap font-medium transition-colors {% if not selected_category %}coast-button{% else %}coast-button-outline{% endif %}"
-        >
-          All Categories
-        </a>
-        {% for cat in categories %}
-          <a
-            href="{% url 'storefront:category_detail' category_slug=cat.slug %}"
-            {% if selected_category.slug == cat.slug %}aria-current="page"{% endif %}
-            class="px-4 py-2.5 min-h-[44px] inline-flex items-center rounded-full border whitespace-nowrap font-medium transition-colors {% if selected_category.slug == cat.slug %}coast-button{% else %}coast-button-outline{% endif %}"
-          >
-            {{ cat.name }}
-          </a>
-        {% endfor %}
-        </div>
-      </details>
-
-      <form method="get" style="margin-top: 20px; display: flex; flex-direction: column; gap: 8px;" id="condition-filter">
-        {% if selected_size %}<input type="hidden" name="size" value="{{ selected_size }}">{% endif %}
-        {% if selected_category %}<input type="hidden" name="category" value="{{ selected_category.slug }}">{% endif %}
-        {% if selected_age %}<input type="hidden" name="age" value="{{ selected_age }}">{% endif %}
-        {% if search_query %}<input type="hidden" name="q" value="{{ search_query }}">{% endif %}
-        <input type="hidden" name="sort" value="{{ selected_sort }}">
-        <span style="font-size: .8rem; font-weight: 600; color: var(--coast-deep); text-transform: uppercase; letter-spacing: .04em;">Condition</span>
-        <div style="display: flex; flex-direction: column; gap: 8px;">
-          <button type="submit" name="condition" value="" aria-pressed="{% if not selected_condition %}true{% else %}false{% endif %}" class="coast-button{% if not selected_condition %} coast-button-mango{% else %} coast-button-outline{% endif %}">All</button>
-          <button type="submit" name="condition" value="new" aria-pressed="{% if selected_condition == 'new' %}true{% else %}false{% endif %}" class="coast-button{% if selected_condition == 'new' %} coast-button-mango{% else %} coast-button-outline{% endif %}">Brand New</button>
-          <button type="submit" name="condition" value="mtumba" aria-pressed="{% if selected_condition == 'mtumba' %}true{% else %}false{% endif %}" class="coast-button{% if selected_condition == 'mtumba' %} coast-button-mango{% else %} coast-button-outline{% endif %}">Pre-Loved (Mtumba)</button>
-        </div>
-      </form>
-
-      </details>
-    </aside>
-    <script>
-      (function () {
-        var box = document.querySelector('.boutique-filters');
-        if (!box) return;
-        // Collapsed by default on phones; desktop keeps them expanded.
-        if (window.matchMedia('(max-width: 767px)').matches) box.removeAttribute('open');
-      })();
-    </script>
-
-    <div class="boutique-catalog-results">
-      {% if selected_condition == 'mtumba' %}
-        <p style="margin-bottom: 20px; font-size: .9rem; color: var(--coast-muted); padding: 12px 16px; background: var(--coast-lilac); border-radius: var(--radius-md); border: 1px solid var(--coast-line);">Browse second-hand clothes by size. Availability varies by item.</p>
-      {% endif %}
-      <div class="boutique-product-grid">
-        {% for product in products %}
-          {% include "storefront/_product_card.html" with product=product %}
-        {% empty %}
-          {% if no_search_matches %}
-            <div class="coast-empty" style="grid-column: 1 / -1;">
-              <div>
-                <h2>No items match “{{ search_query }}”</h2>
-                <p>Here are the closest pieces we have. Try a shorter search like “romper” or “dress”.</p>
-              </div>
-              <a class="coast-button coast-button-outline" href="{% url 'storefront:product_list' %}">See all clothes</a>
-            </div>
-            {% if search_suggestions %}
-              <div style="grid-column: 1 / -1; margin-top: 8px;">
-                <h3 style="font-family: var(--shop-heading); font-size: 1.25rem; margin: 0 0 12px;">You might like these</h3>
-                <div class="boutique-product-grid">
-                  {% for product in search_suggestions %}
-                    {% include "storefront/_product_card.html" with product=product %}
-                  {% endfor %}
-                </div>
-              </div>
-            {% endif %}
-          {% else %}
-            <div class="coast-empty" style="grid-column: 1 / -1;">
-              <div>
-                {% if search_query or selected_category or selected_age or selected_size or selected_condition %}
-                  <h2>No clothes match these filters</h2>
-                  <p>Try another size or browse all clothes.</p>
-                {% else %}
-                  <h2>Our online shelves are filling up</h2>
-                  <p>Ask us what's available in Likoni while we add clothes to the online shop.</p>
-                {% endif %}
-              </div>
-              {% if search_query or selected_category or selected_age or selected_size or selected_condition %}
-                <a class="coast-button" href="{% url 'storefront:product_list' %}">Clear filters</a>
-              {% else %}
-                <a class="coast-button coast-button-mango" href="{{ whatsapp_url }}">Ask on WhatsApp</a>
-              {% endif %}
-            </div>
-          {% endif %}
-        {% endfor %}
-      </div>
-
-      <!-- Pagination -->
-      {% if products.has_other_pages %}
-        <div style="margin-top: 40px; display: flex; justify-content: center; align-items: center; gap: 12px;">
-          {% if products.has_previous %}
-            <a href="?page={{ products.previous_page_number }}&{{ pagination_query }}" class="coast-button coast-button-outline" style="min-width: auto; padding: 10px 20px;">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
-              <span>Previous</span>
-            </a>
-          {% endif %}
-          <span style="font-size: .85rem; color: var(--coast-muted);">Page {{ products.number }} of {{ products.paginator.num_pages }}</span>
-          {% if products.has_next %}
-            <a href="?page={{ products.next_page_number }}&{{ pagination_query }}" class="coast-button coast-button-outline" style="min-width: auto; padding: 10px 20px;">
-              <span>Next</span>
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
-            </a>
-          {% endif %}
-        </div>
-      {% endif %}
-
-    </div>
+  <!-- Active filter chips -->
+  {% if selected_size or selected_category or selected_age or selected_condition or search_query %}
+  <div class="coast-active-filters">
+    {% if selected_size %}<a class="coast-filter-chip is-active" href="?{% if sort_query %}{{ sort_query }}&amp;{% endif %}{% if selected_category %}category={{ selected_category.slug }}&amp;{% endif %}{% if selected_age %}age={{ selected_age }}&amp;{% endif %}{% if selected_condition %}condition={{ selected_condition }}&amp;{% endif %}sort={{ selected_sort }}">Size: {{ selected_size }} ×</a>{% endif %}
+    {% if selected_category %}<a class="coast-filter-chip is-active" href="?{% if sort_query %}{{ sort_query }}&amp;{% endif %}{% if selected_size %}size={{ selected_size }}&amp;{% endif %}{% if selected_age %}age={{ selected_age }}&amp;{% endif %}{% if selected_condition %}condition={{ selected_condition }}&amp;{% endif %}sort={{ selected_sort }}">Category: {{ selected_category.name }} ×</a>{% endif %}
+    {% if selected_condition %}<a class="coast-filter-chip is-active" href="?{% if sort_query %}{{ sort_query }}&amp;{% endif %}{% if selected_size %}size={{ selected_size }}&amp;{% endif %}{% if selected_category %}category={{ selected_category.slug }}&amp;{% endif %}{% if selected_age %}age={{ selected_age }}&amp;{% endif %}sort={{ selected_sort }}">Condition: {{ selected_condition }} ×</a>{% endif %}
+    <a class="coast-clear-filters" href="{% url 'storefront:product_list' %}">Clear all</a>
   </div>
+  {% endif %}
+
+  {% if selected_condition == 'mtumba' %}
+    <p class="coast-catalog-note">Browse second-hand clothes by size. Availability varies by item.</p>
+  {% endif %}
+
+  <!-- Product grid -->
+  <div class="boutique-product-grid">
+    {% for product in products %}
+      {% include "storefront/_product_card.html" with product=product %}
+    {% empty %}
+      {% if no_search_matches %}
+        <div class="coast-empty" style="grid-column: 1 / -1;">
+          <div>
+            <h2>No items match “{{ search_query }}”</h2>
+            <p>Here are the closest pieces we have. Try a shorter search like “romper” or “dress”.</p>
+          </div>
+          <a class="coast-button coast-button-outline" href="{% url 'storefront:product_list' %}">See all clothes</a>
+        </div>
+        {% if search_suggestions %}
+          <div style="grid-column: 1 / -1; margin-top: 8px;">
+            <h3 style="font-family: var(--shop-heading); font-size: 1.25rem; margin: 0 0 12px;">You might like these</h3>
+            <div class="boutique-product-grid">
+              {% for product in search_suggestions %}
+                {% include "storefront/_product_card.html" with product=product %}
+              {% endfor %}
+            </div>
+          </div>
+        {% endif %}
+      {% else %}
+        <div class="coast-empty" style="grid-column: 1 / -1;">
+          <div>
+            {% if search_query or selected_category or selected_age or selected_size or selected_condition %}
+              <h2>No clothes match these filters</h2>
+              <p>Try another size or browse all clothes.</p>
+            {% else %}
+              <h2>Our online shelves are filling up</h2>
+              <p>Ask us what's available in Likoni while we add clothes to the online shop.</p>
+            {% endif %}
+          </div>
+          {% if search_query or selected_category or selected_age or selected_size or selected_condition %}
+            <a class="coast-button" href="{% url 'storefront:product_list' %}">Clear filters</a>
+          {% else %}
+            <a class="coast-button coast-button-mango" href="{{ whatsapp_url }}">Ask on WhatsApp</a>
+          {% endif %}
+        </div>
+      {% endif %}
+    {% endfor %}
+  </div>
+
+  <!-- Pagination -->
+  {% if products.has_other_pages %}
+    <div class="coast-pagination">
+      {% if products.has_previous %}
+        <a href="?page={{ products.previous_page_number }}&{{ pagination_query }}" class="coast-button coast-button-outline" style="min-width: auto; padding: 10px 20px;">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+          <span>Previous</span>
+        </a>
+      {% endif %}
+      <span style="font-size: .85rem; color: var(--coast-muted);">Page {{ products.number }} of {{ products.paginator.num_pages }}</span>
+      {% if products.has_next %}
+        <a href="?page={{ products.next_page_number }}&{{ pagination_query }}" class="coast-button coast-button-outline" style="min-width: auto; padding: 10px 20px;">
+          <span>Next</span>
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+        </a>
+      {% endif %}
+    </div>
+  {% endif %}
+
 </div>
+
+<script>
+(function () {
+  function closeAll() {
+    document.querySelectorAll('.coast-sort-menu[open], .coast-filter-menu[open]').forEach(function (el) { el.removeAttribute('open'); });
+  }
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    if (!t.closest('.coast-sort-menu') && !t.closest('.coast-filter-menu')) closeAll();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') closeAll();
+  });
+  document.querySelectorAll('.coast-sort-list a').forEach(function (a) {
+    a.addEventListener('click', function () { closeAll(); });
+  });
+})();
+</script>
 {% endblock %}
