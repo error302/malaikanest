@@ -51,6 +51,7 @@ services:
       MPESA_CALLBACK_URL: ${MPESA_CALLBACK_URL:-https://api.malaikanest.com/api/v1/payments/mpesa/callback/}
       DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-hello@malaikanest.com}
       SERVER_EMAIL: ${SERVER_EMAIL:-alerts@malaikanest.com}
+    command: ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "1", "--threads", "2", "--timeout", "60"]
     depends_on:
       db:
         condition: service_healthy
