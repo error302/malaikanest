@@ -17,6 +17,12 @@
     </p>
   </div>
 
+  {% if products and not shared %}
+    <div style="margin-bottom: 16px;">
+      <button type="button" id="share-wishlist" class="coast-button coast-button-outline" style="font-size: .85rem;">Share this list</button>
+      <span id="share-status" style="font-size: .8rem; color: var(--coast-muted); margin-left: 8px;"></span>
+    </div>
+  {% endif %}
   {% if products %}
     <div class="boutique-product-grid">
       {% for product in products %}
@@ -68,4 +74,31 @@
     </div>
   {% endif %}
 </div>
+<script>
+  (function () {
+    var btn = document.getElementById('share-wishlist');
+    if (!btn) return;
+    btn.addEventListener('click', function () {
+      var slugs = Array.from(document.querySelectorAll('.boutique-product-grid a[href*="/products/"]'))
+        .map(function (a) { var m = a.getAttribute('href').match(/\/products\/([^/]+)\//); return m ? m[1] : null; })
+        .filter(Boolean);
+      // Use the actual product links in the grid
+      var links = Array.from(document.querySelectorAll('.boutique-product-grid a[href*="/products/"]'));
+      var unique = [];
+      links.forEach(function (a) {
+        var m = a.getAttribute('href').match(/\/products\/([^/]+)\//);
+        if (m && unique.indexOf(m[1]) === -1) unique.push(m[1]);
+      });
+      var url = window.location.origin + '/saved/?items=' + encodeURIComponent(unique.join(','));
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(url).then(function () {
+          var s = document.getElementById('share-status');
+          if (s) { s.textContent = 'Link copied!'; setTimeout(function () { s.textContent = ''; }, 3000); }
+        });
+      } else {
+        window.prompt('Copy this link:', url);
+      }
+    });
+  })();
+</script>
 {% endblock %}

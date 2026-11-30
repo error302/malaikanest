@@ -109,6 +109,24 @@ class WishlistView(View):
     """The saved-items page."""
 
     def get(self, request):
+        # Shared wishlist: ?items=slug1,slug2,slug3
+        shared_slugs = [s.strip() for s in request.GET.get("items", "").split(",") if s.strip()]
+        if shared_slugs:
+            queryset = shopping_queryset(
+                Product.objects.filter(
+                    slug__in=shared_slugs, is_active=True, status=PUBLIC_STATUS
+                ).prefetch_related("images").select_related("category")
+            )
+            by_slug = {p.slug: p for p in queryset}
+            products = [by_slug[s] for s in shared_slugs if s in by_slug]
+            for product in products:
+                prepare_product(product)
+            return render(
+                request,
+                "storefront/wishlist.html",
+                {"products": products, "wishlist_ids": [], "shared": True},
+            )
+
         ids = get_wishlist_ids(request)
         products = []
         if ids:
@@ -126,5 +144,5 @@ class WishlistView(View):
         return render(
             request,
             "storefront/wishlist.html",
-            {"products": products, "wishlist_ids": ids},
+            {"products": products, "wishlist_ids": ids, "shared": False},
         )

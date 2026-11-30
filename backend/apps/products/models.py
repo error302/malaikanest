@@ -358,7 +358,14 @@ class Product(BaseModel):
         ("xl", "Extra Large (XL)"),
         ("xxl", "Double Extra Large (XXL)"),
     ]
-    SHOP_SIZE_CHOICES = [*AGE_SIZE_CHOICES, *CLOTHING_SIZE_CHOICES, ("one-size", "One size")]
+    PACK_SIZE_CHOICES = [
+        ("2-pack", "2-Pack"),
+        ("3-pack", "3-Pack"),
+        ("4-pack", "4-Pack"),
+        ("6-pack", "6-Pack"),
+        ("12-pack", "12-Pack"),
+    ]
+    SHOP_SIZE_CHOICES = [*AGE_SIZE_CHOICES, *CLOTHING_SIZE_CHOICES, ("one-size", "One size"), *PACK_SIZE_CHOICES]
     SHOP_AGE_RANGE_CHOICES = [(label.replace("–", "-"), label) for _, label in AGE_SIZE_CHOICES]
     AGE_RANGE_CHOICES = [
         *SHOP_AGE_RANGE_CHOICES,
@@ -368,6 +375,7 @@ class Product(BaseModel):
     ]
     SIZE_CHOICES = [
         *SHOP_SIZE_CHOICES,
+        *PACK_SIZE_CHOICES,
         ("1y", "1Y"),
         ("2y", "2Y"),
         ("3y", "3Y"),

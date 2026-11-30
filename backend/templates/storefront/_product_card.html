@@ -1,6 +1,9 @@
 {% load cloudinary_tags %}
 {% url 'storefront:product_detail' slug=product.slug as detail_url %}
 <article class="shop-product-tile{% if not product.shop_stock %} is-soldout{% endif %}">
+  <button type="button" class="quick-view-trigger" data-quick-view="{{ product.slug }}" aria-label="Quick view {{ product.name }}" title="Quick view">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+  </button>
   <a class="shop-product-link" href="{{ detail_url }}">
     <div class="shop-product-media">
       {% with photo=product.shop_image %}

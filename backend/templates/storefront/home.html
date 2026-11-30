@@ -131,6 +131,39 @@
   </div>
 </section>
 {% endfor %}
+<!-- Shop by occasion -->
+<section class="coast-page shop-frame" aria-labelledby="shop-by-occasion">
+  <header class="nest-section-heading" style="margin-bottom: 16px;">
+    <h2 id="shop-by-occasion">Shop by occasion</h2>
+  </header>
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px;">
+    <a href="{% url 'storefront:product_list' %}?category=gifts" class="coast-occasion-card" style="display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px 12px; border-radius: 12px; border: 1px solid var(--shop-border, #e5e7eb); background: white; text-decoration: none; color: var(--shop-ink, #111); text-align: center;">
+      <span style="font-size: 1.5rem;">🎁</span>
+      <span style="font-size: .85rem; font-weight: 600;">Baby shower gifts</span>
+    </a>
+    <a href="{% url 'storefront:product_list' %}?category=nursery" class="coast-occasion-card" style="display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px 12px; border-radius: 12px; border: 1px solid var(--shop-border, #e5e7eb); background: white; text-decoration: none; color: var(--shop-ink, #111); text-align: center;">
+      <span style="font-size: 1.5rem;">🛏️</span>
+      <span style="font-size: .85rem; font-weight: 600;">Nursery setup</span>
+    </a>
+    <a href="{% url 'storefront:product_list' %}?condition=new" class="coast-occasion-card" style="display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px 12px; border-radius: 12px; border: 1px solid var(--shop-border, #e5e7eb); background: white; text-decoration: none; color: var(--shop-ink, #111); text-align: center;">
+      <span style="font-size: 1.5rem;">✨</span>
+      <span style="font-size: .85rem; font-weight: 600;">Brand new</span>
+    </a>
+    <a href="{% url 'storefront:product_list' %}?condition=mtumba" class="coast-occasion-card" style="display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px 12px; border-radius: 12px; border: 1px solid var(--shop-border, #e5e7eb); background: white; text-decoration: none; color: var(--shop-ink, #111); text-align: center;">
+      <span style="font-size: 1.5rem;">♻️</span>
+      <span style="font-size: .85rem; font-weight: 600;">Pre-loved</span>
+    </a>
+    <a href="{% url 'storefront:product_list' %}?age=newborn" class="coast-occasion-card" style="display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px 12px; border-radius: 12px; border: 1px solid var(--shop-border, #e5e7eb); background: white; text-decoration: none; color: var(--shop-ink, #111); text-align: center;">
+      <span style="font-size: 1.5rem;">👶</span>
+      <span style="font-size: .85rem; font-weight: 600;">Newborn</span>
+    </a>
+    <a href="{% url 'storefront:product_list' %}?category=shoes" class="coast-occasion-card" style="display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px 12px; border-radius: 12px; border: 1px solid var(--shop-border, #e5e7eb); background: white; text-decoration: none; color: var(--shop-ink, #111); text-align: center;">
+      <span style="font-size: 1.5rem;">👟</span>
+      <span style="font-size: .85rem; font-weight: 600;">First shoes</span>
+    </a>
+  </div>
+</section>
+
 <!-- Recently viewed (rendered client-side from localStorage) -->
 <section class="coast-page shop-frame" aria-labelledby="recently-viewed" data-recently-viewed-section hidden>
   <header class="nest-section-heading" style="margin-bottom: 16px;">

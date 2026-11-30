@@ -338,6 +338,18 @@
     </div>
   {% endif %}
 
+  <!-- Customers also bought -->
+  {% if also_bought %}
+    <div class="nest-pdp-related">
+      <h2 style="font-family: var(--coast-heading); font-size: clamp(1.75rem, 4vw, 2.5rem); font-weight: 800; color: var(--coast-deep); margin-bottom: 24px;">Customers also bought</h2>
+      <div class="pdp-related-rail" role="region" aria-label="Customers also bought" tabindex="0">
+        {% for rel in also_bought %}
+          {% include "storefront/_product_card.html" with product=rel %}
+        {% endfor %}
+      </div>
+    </div>
+  {% endif %}
+
   <!-- Related Products -->
   {% if related_products %}
     <div class="nest-pdp-related">

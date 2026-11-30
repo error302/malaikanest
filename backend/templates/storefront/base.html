@@ -410,6 +410,50 @@
 
   <script src="{% static 'storefront/browser.js' %}?v=2" defer></script>
   <script src="{% static 'nest-home/recently-viewed.js' %}" defer></script>
+  <dialog id="quick-view-modal" class="quick-view-dialog" aria-label="Quick view">
+    <button type="button" class="quick-view-close" aria-label="Close">&times;</button>
+    <div id="quick-view-content"></div>
+  </dialog>
+  <script>
+    (function () {
+      var modal = document.getElementById('quick-view-modal');
+      var content = document.getElementById('quick-view-content');
+      if (!modal || !content) return;
+      document.addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-quick-view]');
+        if (!btn) return;
+        e.preventDefault();
+        var slug = btn.getAttribute('data-quick-view');
+        content.innerHTML = '<p style="text-align:center;padding:2rem;">Loading...</p>';
+        modal.showModal();
+        fetch('/products/' + slug + '/quick-view/')
+          .then(function (r) { return r.json(); })
+          .then(function (d) {
+            var img = d.image ? '<img src="' + d.image + '" alt="" style="width:100%;max-height:300px;object-fit:contain;border-radius:8px;margin-bottom:1rem;">' : '';
+            var price = d.compare_price && parseFloat(d.compare_price) > parseFloat(d.price)
+              ? '<del style="color:#999;margin-right:8px;">KES ' + d.compare_price + '</del><strong>KES ' + d.price + '</strong>'
+              : '<strong>KES ' + d.price + '</strong>';
+            var sizes = d.sizes && d.sizes.length ? '<p style="font-size:.85rem;color:#666;margin:.5rem 0;">Sizes: ' + d.sizes.join(', ') + '</p>' : '';
+            var colors = d.colors && d.colors.length ? '<p style="font-size:.85rem;color:#666;margin:.5rem 0;">Colors: ' + d.colors.join(', ') + '</p>' : '';
+            content.innerHTML = img +
+              '<h2 style="font-size:1.25rem;font-weight:700;margin:.5rem 0;">' + d.name + '</h2>' +
+              '<p style="font-size:1.1rem;margin:.5rem 0;">' + price + '</p>' +
+              (d.in_stock ? '<p style="color:#16a34a;font-size:.85rem;font-weight:600;">In stock</p>' : '<p style="color:#dc2626;font-size:.85rem;font-weight:600;">Sold out</p>') +
+              sizes + colors +
+              '<p style="font-size:.85rem;color:#555;margin:.75rem 0;">' + (d.description || '') + '</p>' +
+              '<a href="' + d.url + '" class="coast-button" style="display:inline-block;margin-top:1rem;text-decoration:none;">View full details</a>';
+          })
+          .catch(function () {
+            content.innerHTML = '<p style="text-align:center;padding:2rem;color:#dc2626;">Could not load product. <a href="/products/' + slug + '/">View page</a></p>';
+          });
+      });
+      modal.addEventListener('click', function (e) {
+        if (e.target === modal) modal.close();
+      });
+      var closeBtn = modal.querySelector('.quick-view-close');
+      if (closeBtn) closeBtn.addEventListener('click', function () { modal.close(); });
+    })();
+  </script>
   <script>
     (function () {
       var input = document.getElementById('shop-search');
@@ -419,7 +463,13 @@
       input.addEventListener('input', function () {
         clearTimeout(timer);
         var q = input.value.trim();
-        if (q.length < 2) { box.hidden = true; box.innerHTML = ''; return; }
+        if (q.length < 2) {
+          var popular = ['romper', 'dress', 'onesie', 'socks', 'blanket', 'hat', 'shoes', 'pajamas'];
+          box.innerHTML = '<div class="search-suggest-item" style="font-size:.75rem;color:#999;pointer-events:none;">Popular searches</div>' +
+            popular.map(function (t) { return '<a class="search-suggest-item" href="/products/?q=' + encodeURIComponent(t) + '"><span class="search-suggest-name">' + t + '</span></a>'; }).join('');
+          box.hidden = false;
+          return;
+        }
         timer = setTimeout(function () {
           fetch('/products/search-suggest/?q=' + encodeURIComponent(q))
             .then(function (r) { return r.json(); })

@@ -1,22 +1,49 @@
-import { useState } from "react";
-import { CatalogueOption, COLOR_CHOICES, ProductImage, Variant } from "./api";
+import { useRef, useState } from "react";
+import { api, CatalogueOption, COLOR_CHOICES, Product, ProductImage, Variant } from "./api";
 import { availableVariantStock } from "./productDraft";
 
 export function VariantsEditor({
+  productId,
   sizeOptions,
   variants,
   previous,
   photos,
   onPhotos,
+  onChanged,
   onChange,
 }: {
+  productId: string | null;
   sizeOptions: CatalogueOption[];
   variants: Variant[];
   previous: Variant[];
   photos: ProductImage[];
   onPhotos: () => void;
+  onChanged: (product: Product) => void;
   onChange: (next: Variant[]) => void;
 }) {
+  const [uploadingVariant, setUploadingVariant] = useState<string | null>(null);
+  const fileInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
+
+  async function uploadVariantPhoto(variantId: string, file: File) {
+    if (!productId || uploadingVariant) return;
+    setUploadingVariant(variantId);
+    try {
+      const previousIds = new Set((photos ?? []).map(p => p.id));
+      const updated = await api.saveProductMultipart(productId, {}, [{ key: "gallery_images", file }]);
+      const newPhoto = (updated.images ?? []).find(p => !previousIds.has(p.id));
+      if (newPhoto?.id) {
+        const final = await api.saveProduct(productId, { photo_details: { id: newPhoto.id, variant_id: variantId, alt_text: "" } });
+        onChanged(final);
+      } else {
+        onChanged(updated);
+      }
+    } catch (err) {
+      // eslint-disable-next-line no-console
+      console.error("Variant photo upload failed", err);
+    } finally {
+      setUploadingVariant(null);
+    }
+  }
   const [adding, setAdding] = useState(false);
   const [colour, setColour] = useState("");
   const [sizes, setSizes] = useState<string[]>([]);
@@ -99,6 +126,18 @@ export function VariantsEditor({
                     {photo && <img src={photo} alt="Variant photo" width={48} height={48} loading="lazy" />}
                     <button type="button" className="btn ghost small" onClick={onPhotos}>
                       {photo ? "Manage photos" : "Add variant photo"}
+                    </button>
+                    <input type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                           ref={el => { fileInputRefs.current[row.id!] = el; }}
+                           style={{ display: "none" }}
+                           onChange={event => {
+                             const file = event.target.files?.[0];
+                             event.target.value = "";
+                             if (file && row.id) void uploadVariantPhoto(row.id, file);
+                           }} />
+                    <button type="button" className="btn ghost small" disabled={uploadingVariant === row.id}
+                            onClick={() => fileInputRefs.current[row.id!]?.click()}>
+                      {uploadingVariant === row.id ? "Uploading..." : "Upload photo"}
                     </button>
                   </div>}
                   <div className="variant-row-fields">
