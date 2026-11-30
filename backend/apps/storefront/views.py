@@ -78,11 +78,11 @@ def quick_view(request, slug):
     """JSON endpoint for the quick-view modal on product cards."""
     from django.http import JsonResponse
     product = get_object_or_404(
-        Product.objects.filter(is_active=True, status=PUBLIC_STATUS).select_related("category"),
+        shopping_queryset(Product.objects.filter(is_active=True, status=PUBLIC_STATUS).prefetch_related("images").select_related("category")),
         slug=slug,
     )
     prepare_product(product)
-    variants = product.shop_variants
+    variants = getattr(product, "shop_variants", None) or []
     colors = []
     sizes = []
     seen_colors = set()
