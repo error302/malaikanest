@@ -1,6 +1,7 @@
 ARG PYTHON_VERSION=3.13-slim
 
 FROM node:22-bookworm-slim AS assets
+ARG CACHEBUST=1
 WORKDIR /build/adminapp
 COPY adminapp/package.json adminapp/package-lock.json ./
 RUN npm ci --no-audit --no-fund
