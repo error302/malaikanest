@@ -1,12 +1,7 @@
-from django.db.models.signals import post_save
-from django.dispatch import receiver
+"""Order signal receivers.
 
-from .models import Order
-
-
-@receiver(post_save, sender=Order)
-def order_received(sender, instance, created, **kwargs):
-    if created and instance.customer_email:
-        from apps.core.transactional_email import queue
-
-        queue("order_confirmation", instance.pk)
+Intentionally empty: order confirmation emails must only be sent after the
+payment is verified server-side (see apps.payments.mpesa_verification and
+apps.payments.paypal, which queue payment_confirmation on verified success).
+Emailing at order-creation time wasted quota on unpaid/failed payments.
+"""

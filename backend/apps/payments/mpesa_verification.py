@@ -213,10 +213,10 @@ def verify_payment(payment_id):
                 if not order.paid_at and order.status in {
                     Order.STATUS_PENDING, Order.STATUS_INITIATED, Order.STATUS_PAYMENT_FAILED,
                 }:
+                    # No email here: the order status page already tells the
+                    # customer the prompt was cancelled/failed and offers the
+                    # cart retry. Emails fire only on verified payment.
                     OrderService.cancel_order(order)
-                    from apps.core.transactional_email import queue
-
-                    queue("payment_failed", order.pk)
                 return current.status
 
         current.mpesa_query_lease_until = None
