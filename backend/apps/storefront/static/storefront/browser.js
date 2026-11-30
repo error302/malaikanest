@@ -102,6 +102,14 @@
       if (!response.ok || !data.ok) throw new Error(data.error || "Could not save");
 
       paint(button, data.saved);
+      if (!data.saved && window.location.pathname.indexOf("/saved") === 0) {
+        var card = form.closest(".nest-product-card");
+        if (card) card.remove();
+        var grid = document.querySelector(".boutique-product-grid");
+        if (grid && !grid.querySelector(".nest-product-card")) {
+          window.location.reload();
+        }
+      }
       if (headerLink) {
         headerLink.classList.toggle("is-saved", data.count > 0);
         let count = headerLink.querySelector("span");
