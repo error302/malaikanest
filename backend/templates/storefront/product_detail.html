@@ -61,15 +61,19 @@
 <div class="nest-product-detail shop-frame coast-page">
 
   <!-- Breadcrumbs -->
-  <div style="font-size: .8rem; color: var(--coast-muted); margin-bottom: 24px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
+  <nav aria-label="Breadcrumb" style="font-size: .8rem; color: var(--coast-muted); margin-bottom: 24px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center;">
     <a href="{% url 'storefront:home' %}" class="coast-text-link" style="min-height: auto; text-decoration: none;">Home</a>
-    <span>/</span>
+    <span aria-hidden="true">/</span>
     <a href="{% url 'storefront:product_list' %}" class="coast-text-link" style="min-height: auto; text-decoration: none;">Products</a>
-    <span>/</span>
-    <a href="{% url 'storefront:category_detail' category_slug=product.category.slug %}" class="coast-text-link" style="min-height: auto; text-decoration: none;">{{ product.category.name }}</a>
-    <span class="pdp-breadcrumb-current">/</span>
-    <span class="pdp-breadcrumb-current" style="font-weight: 600; color: var(--coast-deep); max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ product.name }}</span>
-  </div>
+    {% for cat in category_breadcrumbs %}
+      <span aria-hidden="true">/</span>
+      {% if forloop.last %}
+        <span style="font-weight: 600; color: var(--coast-deep);">{{ cat.name }}</span>
+      {% else %}
+        <a href="{% url 'storefront:product_list' %}?category={{ cat.full_slug }}" class="coast-text-link" style="min-height: auto; text-decoration: none;">{{ cat.name }}</a>
+      {% endif %}
+    {% endfor %}
+  </nav>
 
   <div class="nest-pdp-layout pdp-layout">
     <header class="pdp-heading">
@@ -78,6 +82,12 @@
         <span class="pdp-condition">{% if product.condition == 'mtumba' %}Pre-loved{% else %}Brand new{% endif %}</span>
       </div>
       <h1>{{ product.name }}</h1>
+      <div class="pdp-badges">
+        {% if product.is_new %}<span class="badge-new">New</span>{% endif %}
+        {% if product.compare_price and product.compare_price > product.price %}<span class="badge-sale">Sale</span>{% endif %}
+        {% if product.shop_stock > 0 and product.shop_stock <= product.low_stock_threshold %}<span class="badge-lowstock">Low stock</span>{% endif %}
+        {% if product.condition == 'mtumba' %}<span class="badge-preloved">Pre-loved</span>{% endif %}
+      </div>
       <div class="pdp-price-row">
         <span id="pdp-price">{% if default_variant %}KES {{ default_variant.shop_price|floatformat:"-2g" }}{% else %}KES {{ product.price|floatformat:"-2g" }}{% endif %}</span>
         {% if product.compare_price %}
@@ -313,6 +323,9 @@
   </section>
 </div>
 
+  <!-- Recently viewed -->
+  <div data-recently-viewed hidden style="margin-bottom: 2rem;"></div>
+
   <!-- Related Products -->
   {% if related_products %}
     <div class="nest-pdp-related">
@@ -324,4 +337,19 @@
       </div>
     </div>
   {% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  (function () {
+    if (window.malaikaTrackView) {
+      window.malaikaTrackView(
+        "{{ product.slug|escapejs }}",
+        "{{ product.name|escapejs }}",
+        "{{ product.get_image_url|escapejs }}",
+        "{{ product.price|floatformat:2 }}"
+      );
+    }
+  })();
+</script>
 {% endblock %}

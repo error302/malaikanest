@@ -77,6 +77,14 @@
     <p class="coast-catalog-note">Browse second-hand clothes by size. Availability varies by item.</p>
   {% endif %}
 
+  <!-- Sticky category pills (mobile) -->
+  <nav class="coast-category-pills" aria-label="Browse categories">
+    <a href="{% url 'storefront:product_list' %}" class="coast-pill{% if not selected_category %} is-active{% endif %}" data-catalogue-link>All</a>
+    {% for cat in categories %}
+      <a href="{{ catalogue_url }}?category={{ cat.full_slug }}" class="coast-pill{% if selected_category and selected_category.pk == cat.pk %} is-active{% endif %}" data-catalogue-link>{{ cat.name }}</a>
+    {% endfor %}
+  </nav>
+
   <!-- Product grid -->
   <div class="boutique-product-grid">
     {% for product in products %}
@@ -117,6 +125,16 @@
             <a class="coast-button coast-button-mango" href="{{ whatsapp_url }}">Ask on WhatsApp</a>
           {% endif %}
         </div>
+        {% if suggested_products %}
+          <div style="grid-column: 1 / -1; margin-top: 8px;">
+            <h3 style="font-family: var(--shop-heading); font-size: 1.25rem; margin: 0 0 12px;">You might like these</h3>
+            <div class="boutique-product-grid">
+              {% for product in suggested_products %}
+                {% include "storefront/_product_card.html" with product=product %}
+              {% endfor %}
+            </div>
+          </div>
+        {% endif %}
       {% endif %}
     {% endfor %}
   </div>
