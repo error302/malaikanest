@@ -503,8 +503,9 @@ function EditDrawer({
                 </label>
               </div>
             </>}
-            <VariantsEditor sizeOptions={options.sizes} variants={variants} previous={current.variants ?? []}
+            <VariantsEditor productId={current.id ?? null} sizeOptions={options.sizes} variants={variants} previous={current.variants ?? []}
                             photos={current.images ?? []} onPhotos={() => focusSection("editor-photos")}
+                            onChanged={product => { setCurrent(product); setVariants(product.variants ?? []); setNotice("Variant photo saved."); }}
                             onChange={rows => { setVariants(rows); setNotice(""); }} />
           </section>
 
