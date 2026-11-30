@@ -7,18 +7,45 @@ on:
   workflow_dispatch:
 
 jobs:
-  # ─────────────────────────────────────────────────────────────────────────
-  # Self-hosted runner on the Oracle VM. The runner polls GitHub outbound —
-  # no inbound SSH required.
-  #
-  # PRODUCTION RUNS docker-compose.lean.yml (web / db / cloudflared), NOT the
-  # full docker-compose.yml stack — the VM has 956 MB RAM and the full stack
-  # would OOM it. See docs/HANDOFF-KILO-*.md before changing this job.
-  # Setup: run deployment/setup-gh-runner.sh once on the VM (see that file).
-  # ─────────────────────────────────────────────────────────────────────────
+  # Build the production image on a GitHub-hosted runner (fast, plenty of
+  # RAM/CPU) and publish it to GHCR. The VM no longer builds anything.
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/metadata-action@v5
+        id: meta
+        with:
+          images: ghcr.io/error302/malaikanest-web
+          tags: |
+            type=raw,value=latest
+            type=sha,prefix=
+      - uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # Self-hosted runner on the Oracle VM. Only pulls + restarts; never builds.
+  # See docs/HANDOFF-KILO-*.md before changing this job.
   deploy:
+    needs: build
     runs-on: [self-hosted, malaikanest]
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
       - name: Deploy via Docker Compose (lean stack)
         shell: bash
@@ -37,9 +64,7 @@ jobs:
           cd "$APP_DIR"
 
           # cloudflared/config.yml is intentionally pinned to the lean stack's
-          # service name (web:8000) on this VM — the repo version points at
-          # backend:8000, which only exists in the full (non-production) stack.
-          # Discard the local pin so the pull cannot conflict, then re-apply it.
+          # service name (web:8000) on this VM.
           git checkout -- cloudflared/config.yml 2>/dev/null || true
           git pull --ff-only origin main
           sed -i 's#http://backend:8000#http://web:8000#g' cloudflared/config.yml
@@ -50,32 +75,33 @@ jobs:
           docker tag malaikanest-web:latest \
             "malaikanest-web:before-deploy-$(date +%Y%m%d%H%M%S)" || true
 
-          # Sync Brevo authorized IPs for email delivery. The API key lives in
-          # backend/.env (never printed). Non-blocking on failure.
+          # Sync Brevo authorized IPs for email delivery. Non-blocking on failure.
           echo "Syncing Brevo authorized IPs..."
           key=$(grep -E '^BREVO_API_KEY=' backend/.env 2>/dev/null | cut -d= -f2- || true)
           if [ -n "$key" ]; then
             BREVO_API_KEY="$key" python3 scripts/ops/sync_brevo_ips.py \
               || echo "Warning: Brevo IP sync failed (non-blocking)"
           else
-            echo "No BREVO_API_KEY in backend/.env — skipping (non-blocking)"
+            echo "No BREVO_API_KEY in backend/.env - skipping (non-blocking)"
           fi
 
-          # Migrations + collectstatic run inside the container via
-          # backend/deploy/start-web.sh on every start — no manual step needed.
-          docker compose -f docker-compose.lean.yml build web
-          docker compose -f docker-compose.lean.yml up -d web
+          # Pull the pre-built image from GHCR (no build on the VM).
+          echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker pull ghcr.io/error302/malaikanest-web:latest
+          docker tag ghcr.io/error302/malaikanest-web:latest malaikanest-web:latest
+
+          # Migrations + collectstatic run inside the container via start-web.sh.
+          docker compose -f docker-compose.lean.yml up -d --no-build web
           docker image prune -f
 
-          # Authoritative health gate: the container's own healthcheck (same
-          # Host-header trick as the compose healthcheck, from inside).
+          # Authoritative health gate.
           for i in $(seq 1 30); do
             status=$(docker inspect --format '{{.State.Health.Status}}' malaikanest-web-1 2>/dev/null || echo "unknown")
             if [ "$status" = "healthy" ]; then
               echo "web healthy (attempt $i)"
               break
             fi
-            echo "Attempt $i: health=$status — retrying in 10s"
+            echo "Attempt $i: health=$status - retrying in 10s"
             if [ "$i" = "30" ]; then
               docker logs --tail 50 malaikanest-web-1 || true
               echo "web never became healthy."
@@ -88,9 +114,6 @@ jobs:
         if: always()
         shell: bash
         run: |
-          # Cloudflare bot protection may challenge datacenter IPs (GitHub
-          # runners), so a non-200 here is NOT necessarily an outage — the
-          # authoritative gate above runs on the VM itself.
           code=$(curl -s -o /dev/null -w '%{http_code}' -A 'Mozilla/5.0 (deploy-check)' \
             https://api.malaikanest.com/api/health/ || true)
           echo "External probe status: $code (advisory)"

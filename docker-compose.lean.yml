@@ -20,6 +20,7 @@ services:
           memory: 512M
 
   web:
+    image: ghcr.io/error302/malaikanest-web:latest
     build:
       context: ./backend
       dockerfile: Dockerfile
