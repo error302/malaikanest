@@ -4,7 +4,7 @@ from datetime import timedelta
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
-from apps.core.email_service import ORDER_CONFIRMATION
+from apps.core.email_service import PAYMENT_CONFIRMATION
 from apps.core.models import EmailLog
 from apps.core.transactional_email import deliver, queue
 from apps.orders.models import Order
@@ -13,7 +13,10 @@ logger = logging.getLogger("apps.orders.retry_emails")
 
 
 class Command(BaseCommand):
-    help = "Idempotently retry failed or missing order confirmation emails without Celery"
+    help = (
+        "Idempotently retry missing payment-confirmation emails for paid orders "
+        "without Celery. Emails are only ever sent for verified payments."
+    )
 
     def add_arguments(self, parser):
         parser.add_argument(
@@ -65,10 +68,10 @@ class Command(BaseCommand):
 
             order_id_str = str(order.id)
 
-            # Idempotency check: has a successful confirmation email already been logged?
+            # Idempotency check: has a successful payment confirmation already been logged?
             already_sent = EmailLog.objects.filter(
                 order_id=order_id_str,
-                email_type=ORDER_CONFIRMATION,
+                email_type=PAYMENT_CONFIRMATION,
                 success=True,
             ).exists()
 
@@ -87,9 +90,9 @@ class Command(BaseCommand):
                 sent_count += 1
                 continue
 
-            self.stdout.write(f"Sending confirmation for order={order_id_str}...")
+            self.stdout.write(f"Sending payment confirmation for order={order_id_str}...")
             try:
-                state = deliver(queue(ORDER_CONFIRMATION, order.pk).pk)
+                state = deliver(queue(PAYMENT_CONFIRMATION, order.pk).pk)
                 if state == "sent":
                     sent_count += 1
                     self.stdout.write(self.style.SUCCESS("  -> Accepted by the email backend"))

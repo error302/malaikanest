@@ -11,8 +11,4 @@ class OrdersConfig(AppConfig):
     verbose_name = 'Orders'
 
     def ready(self):
-        # import signals
-        try:
-            import apps.orders.signals  # noqa: F401
-        except Exception:
-            logger.debug("orders signals import skipped")
+        """No signal receivers: emails queue only at verified payment/fulfilment points."""

@@ -1,5 +1,6 @@
 from decimal import Decimal
 from io import StringIO
+from types import SimpleNamespace
 from unittest.mock import patch, MagicMock
 import os
 
@@ -8,8 +9,8 @@ from django.test import TestCase
 from django.utils import timezone
 
 from apps.accounts.models import User
-from apps.core.email_service import ORDER_CONFIRMATION
-from apps.core.models import EmailLog, OutboxEvent
+from apps.core.email_service import ORDER_CONFIRMATION, PAYMENT_CONFIRMATION
+from apps.core.models import EmailLog, OutboxEvent, TransactionalEmail
 from apps.orders.models import Order
 from apps.payments.models import Payment, PaymentAuditLog
 from apps.payments.tasks import verify_mpesa_payment_async
@@ -77,32 +78,69 @@ class LeanManagementCommandsTests(TestCase):
             self.assertIn("Found 0 pending", out2.getvalue())
 
     def test_retry_order_emails_prevents_duplicate_sends(self):
-        """retry_order_emails must never send duplicate emails if an order confirmation already succeeded."""
+        """retry_order_emails must never send duplicate emails if a payment confirmation already succeeded."""
         self.order.status = Order.STATUS_PAID
         self.order.save()
 
-        # Log that an order confirmation was already sent
+        # Log that a payment confirmation was already sent
         EmailLog.objects.create(
-            email_type=ORDER_CONFIRMATION,
+            email_type=PAYMENT_CONFIRMATION,
             recipient=self.user.email,
             order_id=str(self.order.id),
             success=True,
         )
 
         out = StringIO()
-        with patch("apps.core.email_service.EmailService.send_order_confirmation") as mock_send:
+        with patch("apps.core.email_service.EmailService.send_payment_confirmation") as mock_send:
             call_command("retry_order_emails", stdout=out)
             mock_send.assert_not_called()
             self.assertIn("Skipped (already delivered): 1", out.getvalue())
 
     def test_retry_order_emails_retries_when_no_successful_log(self):
-        """retry_order_emails dispatches email when order is paid and no successful EmailLog exists."""
+        """retry_order_emails dispatches the payment confirmation when order is paid and no successful EmailLog exists."""
         self.order.status = Order.STATUS_PAID
         self.order.save()
 
+        invoice = SimpleNamespace(sent_at=None, save=lambda **kwargs: None)
         out = StringIO()
-        with patch("apps.core.email_service.EmailService.send_order_confirmation") as mock_send:
+        with patch("apps.core.email_service.EmailService.send_payment_confirmation") as mock_send, patch(
+            "apps.core.transactional_email.issue_receipt", return_value=invoice
+        ):
             mock_send.return_value = (True, "Delivered")
             call_command("retry_order_emails", stdout=out)
-            mock_send.assert_called_once_with(self.order)
+            mock_send.assert_called_once()
             self.assertIn("Sent: 1", out.getvalue())
+
+    def test_order_creation_queues_no_email(self):
+        """Creating an order sends nothing - the confirmation email fires only after verified payment."""
+        TransactionalEmail.objects.all().delete()
+        EmailLog.objects.all().delete()
+        Order.objects.create(
+            user=self.user,
+            total=Decimal("1500.00"),
+            status=Order.STATUS_INITIATED,
+            delivery_region="nairobi",
+        )
+        self.assertEqual(TransactionalEmail.objects.count(), 0)
+        self.assertEqual(EmailLog.objects.count(), 0)
+
+    def test_cancelled_stk_push_sends_no_email(self):
+        """A customer-cancelled STK push cancels the order silently; email fires only on verified payment."""
+        from apps.payments.mpesa_verification import verify_payment
+
+        with patch("apps.payments.mpesa_verification.query_provider") as mock_query:
+            mock_query.return_value = {
+                "ResponseCode": "0",
+                "ResultCode": "1032",  # cancelled by user
+                "CheckoutRequestID": "ws_CO_TEST_12345",
+                "MerchantRequestID": "MR-TEST-1",
+            }
+            result = verify_payment(self.payment.pk)
+
+        self.assertEqual(result, "cancelled")
+        self.payment.refresh_from_db()
+        self.order.refresh_from_db()
+        self.assertEqual(self.payment.status, "cancelled")
+        self.assertEqual(self.order.status, Order.STATUS_CANCELLED)
+        self.assertEqual(TransactionalEmail.objects.count(), 0)
+        self.assertEqual(EmailLog.objects.count(), 0)

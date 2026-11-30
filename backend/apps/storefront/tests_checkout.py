@@ -88,11 +88,10 @@ class StorefrontCheckoutTests(TestCase):
         order = Order.objects.get(guest_email="amina@example.com")
         self.assertEqual(order.items.get().total_price, Decimal("5000.00"))
         initiate_stk.assert_called_once()
-        self.assertEqual(process_due(), ["sent"])
-        self.assertEqual(len(mail.outbox), 1)
-        confirmation, _ = mail.outbox[0].alternatives[0]
-        self.assertIn(order.get_payment_method_display(), confirmation)
-        self.assertIn("KES 5000", confirmation)
+        # No email until the payment is verified server-side: an accepted STK
+        # push is only pending, so checkout itself must not consume quota.
+        self.assertEqual(process_due(), [])
+        self.assertEqual(len(mail.outbox), 0)
         self.assertIn("KES 5000", render_to_string("emails/payment_confirmation.html", {"order": order}))
 
     def test_unpaid_order_email_does_not_claim_payment_or_fulfilment(self):
