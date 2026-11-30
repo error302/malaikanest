@@ -95,15 +95,25 @@ body {
 .manager-navigation a {
   all: unset;
   cursor: pointer;
-  padding: 11px 12px;
+  padding: 10px 12px;
   border-radius: var(--radius-sm);
   font-size: 14px;
   font-weight: 550;
   color: #e6edf5;
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 10px;
   min-height: 44px;
   box-sizing: border-box;
   touch-action: manipulation;
+  transition: background 150ms ease;
+}
+.nav-icon {
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+.manager-navigation a[aria-current="page"] .nav-icon {
+  opacity: 1;
 }
 .side button:hover,
 .manager-navigation a:hover { background: rgba(255, 255, 255, 0.08); }
@@ -146,11 +156,61 @@ body {
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: 12px;
-  padding: 20px 22px;
+  padding: 24px;
   box-shadow: var(--shadow-sm);
   min-width: 0;
+  transition: box-shadow 200ms ease, transform 200ms ease;
+}
+.panel:hover {
+  box-shadow: var(--shadow-md);
 }
 .panel h3 { margin: 0 0 14px; font-size: 15px; font-weight: 700; letter-spacing: -0.2px; }
+
+/* ---------- Loading skeletons ---------- */
+.skeleton {
+  background: linear-gradient(90deg, #e8ecf2 25%, #f2f5f9 50%, #e8ecf2 75%);
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.5s ease-in-out infinite;
+  border-radius: 6px;
+}
+@keyframes skeleton-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+.skeleton-text { height: 14px; margin-bottom: 8px; }
+.skeleton-title { height: 20px; width: 60%; margin-bottom: 12px; }
+.skeleton-number { height: 32px; width: 40%; margin-bottom: 8px; }
+.skeleton-row { height: 36px; margin-bottom: 6px; border-radius: 8px; }
+
+/* ---------- Hover micro-interactions ---------- */
+.btn {
+  transition: background 150ms ease, transform 150ms ease, box-shadow 150ms ease;
+}
+.btn:hover:not(:disabled) { transform: translateY(-1px); }
+.btn:active:not(:disabled) { transform: translateY(0); }
+.btn.ghost:hover:not(:disabled) { background: var(--accent-wash); }
+
+.kpi {
+  transition: box-shadow 200ms ease, transform 200ms ease;
+}
+.kpi:hover {
+  box-shadow: var(--shadow-md);
+  transform: translateY(-2px);
+}
+
+/* ---------- Metric cards ---------- */
+.sales-total {
+  font-size: clamp(2rem, 4vw, 2.75rem);
+  font-weight: 800;
+  letter-spacing: -1px;
+  line-height: 1.1;
+  margin: 8px 0 4px;
+  font-variant-numeric: tabular-nums;
+}
+.sales-panel {
+  background: linear-gradient(135deg, var(--surface-2) 0%, #f0f4fa 100%);
+}
+.sales-panel .sales-total { color: var(--navy); }
 .panel .see-all { font-size: 12.5px; color: var(--accent-dark); text-decoration: none; font-weight: 600; }
 .panel .see-all:hover { text-decoration: underline; }
 
