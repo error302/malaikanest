@@ -228,7 +228,7 @@ export function Dashboard() {
                 {data.recent_orders.map(order => (
                   <li key={order.id}>
                     <span><strong>{order.order_number}</strong><small>{order.customer_name} · {date.format(new Date(order.created_at))}</small></span>
-                    <span>{displayAmount(order.total)}<small>{ORDER_STATUS_LABELS[order.status as OrderStatus] ?? order.status}</small></span>
+                    <span>{money.format(Number(order.total))}<small>{ORDER_STATUS_LABELS[order.status as OrderStatus] ?? order.status}</small></span>
                   </li>
                 ))}
               </ul>
