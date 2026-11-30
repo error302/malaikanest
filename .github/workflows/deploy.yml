@@ -85,8 +85,8 @@ jobs:
             echo "No BREVO_API_KEY in backend/.env - skipping (non-blocking)"
           fi
 
-          # Pull the pre-built image from GHCR (no build on the VM).
-          echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          # Pull the pre-built image from GHCR (no build on the VM). Image is
+          # public, so no login is needed - keeps this step non-interactive.
           docker pull ghcr.io/error302/malaikanest-web:latest
           docker tag ghcr.io/error302/malaikanest-web:latest malaikanest-web:latest
 
