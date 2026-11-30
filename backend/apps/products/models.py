@@ -514,6 +514,12 @@ class Product(BaseModel):
         return total_quantity, total_reserved
 
     @property
+    def is_new(self):
+        """True if the product was created within the last 14 days."""
+        from django.utils import timezone
+        return (timezone.now() - self.created_at).days < 14
+
+    @property
     def in_stock(self):
         if self.has_variants:
             return self.available_stock > 0

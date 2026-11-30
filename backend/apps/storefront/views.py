@@ -201,6 +201,17 @@ class ProductListView(View):
         page_obj = paginator.get_page(page_number)
         for product in page_obj:
             prepare_product(product)
+
+        # When a category/filter returns nothing, suggest newest products
+        # instead of a blank page.
+        suggested_products = []
+        if not page_obj and not query:
+            suggested = shopping_queryset(
+                Product.objects.filter(is_active=True, status=PUBLIC_STATUS)
+                .prefetch_related("images").select_related("category")
+                .order_by("-created_at", "pk")
+            )[:4]
+            suggested_products = [prepare_product(p) for p in suggested]
         pagination_params = request.GET.copy()
         pagination_params.pop('page', None)
         categories = Category.storefront_roots()
@@ -258,6 +269,7 @@ class ProductListView(View):
             "search_query": query,
             "no_search_matches": bool(query) and not exact_search_hits,
             "search_suggestions": search_suggestions,
+            "suggested_products": suggested_products,
             "selected_age": age_param,
             "selected_sort": sort,
             "selected_condition": condition_param,
@@ -337,6 +349,14 @@ class ProductDetailView(View):
         )
 
         prepare_product(product)
+
+        # Breadcrumb trail from root category down to this product's category.
+        category_breadcrumbs = []
+        current = product.category
+        while current is not None:
+            category_breadcrumbs.insert(0, current)
+            current = current.parent
+
         variants = product.shop_variants
         available_variants = [variant for variant in variants if variant.shop_stock > 0]
         blanket = product.slug == "soft-plush-baby-blanket-shawl"
@@ -383,6 +403,7 @@ class ProductDetailView(View):
 
         context = {
             "product": product,
+            "category_breadcrumbs": category_breadcrumbs,
             "variants": variants,
             "default_variant": default_variant,
             "initial_gallery": initial_gallery,

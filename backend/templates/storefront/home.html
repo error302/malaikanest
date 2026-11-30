@@ -92,6 +92,14 @@
   </div>
 </section>
 {% endfor %}
+<!-- Recently viewed (rendered client-side from localStorage) -->
+<section class="coast-page shop-frame" aria-labelledby="recently-viewed" data-recently-viewed-section hidden>
+  <header class="nest-section-heading" style="margin-bottom: 16px;">
+    <h2 id="recently-viewed">You recently looked at</h2>
+  </header>
+  <div data-recently-viewed></div>
+</section>
+
 {% if not featured_products and not category_rows %}
 <section class="coast-page shop-frame" aria-labelledby="shop-stock">
   <header class="nest-section-heading">

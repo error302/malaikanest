@@ -266,7 +266,17 @@ main .boutique-filter-panel #condition-filter button {
 .shop-product-missing { color: var(--shop-muted); font-size: .82rem; text-align: center; }
 .shop-product-badges { position: absolute; bottom: 8px; left: 8px; display: flex; flex-wrap: wrap; gap: 4px; }
 .shop-product-badges span { padding: 4px 8px; border-radius: 4px; background: var(--shop-ink-dark); color: white; font-size: .72rem; font-weight: 650; }
+.shop-product-badges .badge-new { background: #16a34a; }
+.shop-product-badges .badge-sale { background: #dc2626; }
+.shop-product-badges .badge-lowstock { background: #d97706; }
+.shop-product-badges .badge-preloved { background: #7c3aed; }
+.shop-product-badges .badge-soldout { background: #6b7280; }
 .shop-product-tile .nest-save-form { top: 6px; right: 6px; }
+.coast-category-pills { display: flex; gap: 8px; overflow-x: auto; padding: 8px 0 12px; scrollbar-width: none; -ms-overflow-style: none; position: sticky; top: 0; z-index: 10; background: var(--shop-page-bg, #fff); }
+.coast-category-pills::-webkit-scrollbar { display: none; }
+.coast-category-pills .coast-pill { flex-shrink: 0; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--shop-border, #e5e7eb); background: white; font-size: .82rem; font-weight: 600; text-decoration: none; color: var(--shop-ink, #111); white-space: nowrap; min-height: 36px; display: inline-flex; align-items: center; }
+.coast-category-pills .coast-pill.is-active { background: var(--shop-ink-dark, #1a1a1a); color: white; border-color: var(--shop-ink-dark, #1a1a1a); }
+@media (min-width: 768px) { .coast-category-pills { position: static; } }
 .shop-product-tile .nest-save { width: 44px; height: 44px; }
 .shop-product-info { display: grid; gap: 5px; padding-block: 10px; border-bottom: 1px solid var(--shop-border); }
 .shop-product-info h3 { margin: 0; font-size: clamp(.88rem, 1.5vw, 1.07rem); font-weight: 750; line-height: 1.32; }
