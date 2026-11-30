@@ -72,7 +72,19 @@ export function App() {
         </div>
         <button className="menu-toggle" aria-expanded={menu} aria-controls="manager-navigation" onClick={() => setMenu(!menu)}>{menu ? "Close menu" : "Menu"}</button>
         <nav id="manager-navigation" aria-label="Store management" className={menu ? "manager-navigation open" : "manager-navigation"}>
-          {Object.entries(views).filter(([key]) => key !== "products/new").map(([key, label]) => <a key={key} href={`#${key}`} aria-current={view === key || (key === "products" && view === "products/new") ? "page" : undefined} onClick={() => setMenu(false)}>{label}</a>)}
+          {Object.entries(views).filter(([key]) => key !== "products/new").map(([key, label]) => (
+            <a key={key} href={`#${key}`} aria-current={view === key || (key === "products" && view === "products/new") ? "page" : undefined} onClick={() => setMenu(false)}>
+              <svg className="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                {key === "dashboard" && <><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></>}
+                {key === "orders" && <><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></>}
+                {key === "payments" && <><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/><path d="M6 15h4M14 15h.01"/></>}
+                {key === "products" && <><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><circle cx="7" cy="7" r="1.5"/></>}
+                {key === "categories" && <><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></>}
+                {key === "settings" && <><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></>}
+              </svg>
+              <span className="nav-label">{label}</span>
+            </a>
+          ))}
           <a href="/manage/security/" target="_blank" rel="noopener noreferrer">Security</a>
           <a href="/" target="_blank" rel="noopener noreferrer">View shop →</a>
           <button className="logout" disabled={signingOut} onClick={logout}>{signingOut ? "Signing out…" : "Sign out"}</button>

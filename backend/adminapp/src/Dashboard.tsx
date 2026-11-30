@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+﻿import { useCallback, useEffect, useState } from "react";
 import { api, Analytics, ORDER_STATUS_LABELS, OrderStatus, ReceiptVerification } from "./api";
 
 const money = new Intl.NumberFormat("en-KE", { style: "currency", currency: "KES" });
@@ -13,27 +13,27 @@ function VerificationChecklist() {
       <h4>What to compare</h4>
       <ul>
         <li>
-          <strong>Customer</strong> — the name, phone and email must belong to the person in front of
+          <strong>Customer</strong> â€” the name, phone and email must belong to the person in front of
           you. A genuine QR code or PDF can be copied onto a fake receipt and handed to someone else.
         </li>
         <li>
-          <strong>Receipt number and amount</strong> — both must match the document exactly.
+          <strong>Receipt number and amount</strong> â€” both must match the document exactly.
         </li>
         <li>
-          <strong>Fingerprint</strong> — the 16-character code printed on the receipt must be
+          <strong>Fingerprint</strong> â€” the 16-character code printed on the receipt must be
           identical.
         </li>
         <li>
-          <strong>Issued</strong> — a recent date and time, in East Africa time (EAT).
+          <strong>Issued</strong> â€” a recent date and time, in East Africa time (EAT).
         </li>
         <li>
-          <strong>Order status</strong> — must be a paid status. <em>Refunded</em> or{" "}
+          <strong>Order status</strong> â€” must be a paid status. <em>Refunded</em> or{" "}
           <em>requires review</em> means stop and escalate to a finance administrator.
         </li>
       </ul>
       <p className="verify-checklist-note">
-        <strong>A verified receipt is proof of payment only</strong> — not proof of the claim and not
-        authority to collect goods. Release an order only against the customer’s separate single-use
+        <strong>A verified receipt is proof of payment only</strong> â€” not proof of the claim and not
+        authority to collect goods. Release an order only against the customerâ€™s separate single-use
         pickup code. If anything above does not match, do not release the order.
       </p>
     </div>
@@ -89,7 +89,7 @@ function ReceiptVerificationPanel() {
           required
         />
         <button type="submit" className="btn" disabled={busy || !code.trim()}>
-          {busy ? "Checking…" : "Verify receipt"}
+          {busy ? "Checkingâ€¦" : "Verify receipt"}
         </button>
       </form>
       {error && <div role="alert" className="error">{error}</div>}
@@ -101,11 +101,11 @@ function ReceiptVerificationPanel() {
               <dt>Receipt</dt><dd>{result.receipt_number}</dd>
               <dt>Order</dt><dd>{result.order_number}</dd>
               <dt>Amount</dt><dd>{money.format(Number(result.amount))}</dd>
-              <dt>Issued</dt><dd>{result.issued ? new Date(result.issued).toLocaleString("en-KE", { timeZone: "Africa/Nairobi" }) : "—"}</dd>
+              <dt>Issued</dt><dd>{result.issued ? new Date(result.issued).toLocaleString("en-KE", { timeZone: "Africa/Nairobi" }) : "â€”"}</dd>
               <dt>Fingerprint</dt><dd>{result.fingerprint}</dd>
-              <dt>Customer</dt><dd>{[result.customer_name, result.customer_phone, result.customer_email].filter(Boolean).join(" · ")}</dd>
-              <dt>Payment</dt><dd>{result.payment_method} {result.provider_reference ? `· ${result.provider_reference}` : ""}</dd>
-              <dt>Order status</dt><dd>{result.order_status} {result.collection_status ? `· ${result.collection_status}` : ""}</dd>
+              <dt>Customer</dt><dd>{[result.customer_name, result.customer_phone, result.customer_email].filter(Boolean).join(" Â· ")}</dd>
+              <dt>Payment</dt><dd>{result.payment_method} {result.provider_reference ? `Â· ${result.provider_reference}` : ""}</dd>
+              <dt>Order status</dt><dd>{result.order_status} {result.collection_status ? `Â· ${result.collection_status}` : ""}</dd>
             </dl>
           )}
         </div>
@@ -181,7 +181,12 @@ export function Dashboard() {
               {error} <button className="btn ghost" onClick={() => { setError(""); setAttempt(value => value + 1); }}>Retry</button>
             </div>
           ) : !data ? (
-            <p role="status">Loading payments…</p>
+            <div role="status" aria-label="Loading payments">
+              <div className="skeleton skeleton-number" />
+              <div className="skeleton skeleton-text" />
+              <div className="skeleton skeleton-row" />
+              <div className="skeleton skeleton-row" />
+            </div>
           ) : !data.payments ? (
             <p>Payment details are unavailable.</p>
           ) : (
@@ -227,7 +232,7 @@ export function Dashboard() {
               <ul className="dashboard-list">
                 {data.recent_orders.map(order => (
                   <li key={order.id}>
-                    <span><strong>{order.order_number}</strong><small>{order.customer_name} · {date.format(new Date(order.created_at))}</small></span>
+                    <span><strong>{order.order_number}</strong><small>{order.customer_name} Â· {date.format(new Date(order.created_at))}</small></span>
                     <span>{money.format(Number(order.total))}<small>{ORDER_STATUS_LABELS[order.status as OrderStatus] ?? order.status}</small></span>
                   </li>
                 ))}
