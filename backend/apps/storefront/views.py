@@ -13,6 +13,8 @@ from decimal import Decimal
 
 from apps.orders.models import get_delivery_fee_for_region
 from apps.products.models import Banner, Category, Product, ProductVariant
+from apps.orders.models import Order, OrderItem
+from django.db.models import Sum
 from .sizing import filter_available, filter_size, prepare_product, shopping_queryset
 from .views_wishlist import get_wishlist_ids
 
@@ -72,6 +74,30 @@ def search_products(queryset, all_products, query):
     return queryset.none(), False, [suggestions[pk] for pk in suggestion_ids if pk in suggestions]
 
 
+def search_suggest(request):
+    """Lightweight JSON autocomplete endpoint for the search box."""
+    from django.http import JsonResponse
+    q = request.GET.get("q", "").strip()
+    if len(q) < 2:
+        return JsonResponse({"results": []})
+    qs = (
+        Product.objects.filter(is_active=True, status=PUBLIC_STATUS)
+        .filter(Q(name__icontains=q) | Q(description__icontains=q) | Q(category__name__icontains=q))
+        .select_related("category")
+        .order_by("-featured", "-created_at", "pk")[:8]
+    )
+    results = []
+    for p in qs:
+        results.append({
+            "name": p.name,
+            "slug": p.slug,
+            "image": p.get_image_url or "",
+            "price": str(p.price),
+            "category": p.category.name if p.category_id else "",
+        })
+    return JsonResponse({"results": results})
+
+
 class HomeView(View):
     def get(self, request):
         banner = Banner.objects.filter(is_active=True).order_by("position", "pk").first()
@@ -82,6 +108,40 @@ class HomeView(View):
             .order_by("-featured", "-created_at", "pk")
         )
         featured_products = [prepare_product(product) for product in products[:8]]
+
+        # Trending / best sellers: top products by quantity sold in paid orders.
+        bestseller_ids = list(
+            OrderItem.objects.filter(order__status=Order.STATUS_PAID)
+            .values("product_id")
+            .annotate(total_sold=Sum("quantity"))
+            .order_by("-total_sold")
+            .values_list("product_id", flat=True)[:8]
+        )
+        bestsellers = []
+        if bestseller_ids:
+            bs_qs = shopping_queryset(
+                Product.objects.filter(pk__in=bestseller_ids, is_active=True, status=PUBLIC_STATUS)
+                .prefetch_related("images").select_related("category")
+            )
+            bs_by_id = bs_qs.in_bulk(bestseller_ids)
+            bestsellers = [prepare_product(bs_by_id[pk]) for pk in bestseller_ids if pk in bs_by_id]
+
+        # New arrivals by age group.
+        age_groups_with_products = []
+        for age_value, age_label in Product.AGE_GROUP_CHOICES:
+            age_products = list(
+                shopping_queryset(
+                    Product.objects.filter(is_active=True, status=PUBLIC_STATUS, age_group=age_value)
+                    .prefetch_related("images").select_related("category")
+                    .order_by("-created_at", "pk")
+                )[:4]
+            )
+            if age_products:
+                age_groups_with_products.append({
+                    "value": age_value,
+                    "label": age_label,
+                    "products": [prepare_product(p) for p in age_products],
+                })
 
         from apps.core.models import SiteSettings
         from .context_processors import AGE_GROUPS
@@ -109,6 +169,8 @@ class HomeView(View):
             "active_banner": banner,
             "categories": categories,
             "featured_products": featured_products,
+            "bestsellers": bestsellers,
+            "age_groups_with_products": age_groups_with_products,
             "category_rows": category_rows,
             "new_arrivals": products.order_by("-created_at", "pk")[:12],
             "age_groups": AGE_GROUPS,
@@ -398,6 +460,28 @@ class ProductDetailView(View):
         # published (see related_products_for) so the rail is never empty.
         related_products = related_products_for(product)
 
+        # Complete the look: same age group, different top-level category.
+        complete_the_look = []
+        if product.age_group:
+            current_root = product.category
+            while current_root and current_root.parent_id:
+                current_root = current_root.parent
+            ctl_ids = list(
+                Product.objects.filter(
+                    is_active=True, status=PUBLIC_STATUS,
+                    age_group=product.age_group,
+                )
+                .exclude(pk=product.pk)
+                .exclude(category__in=Category.objects.filter(pk=current_root.pk) if current_root else [])
+                .values_list("pk", flat=True)[:8]
+            )
+            if ctl_ids:
+                ctl_qs = shopping_queryset(
+                    Product.objects.filter(pk__in=ctl_ids).prefetch_related("images").select_related("category")
+                )
+                ctl_by_id = ctl_qs.in_bulk(ctl_ids)
+                complete_the_look = [prepare_product(ctl_by_id[pk]) for pk in ctl_ids if pk in ctl_by_id][:4]
+
         from apps.core.models import SiteSettings
         free_shipping_threshold = SiteSettings.get_free_shipping_threshold()
 
@@ -411,6 +495,7 @@ class ProductDetailView(View):
             "blanket": blanket,
             "wishlist_ids": get_wishlist_ids(request),
             "related_products": related_products,
+            "complete_the_look": complete_the_look,
             "mombasa_fee": get_delivery_fee_for_region("mombasa"),
             "nairobi_fee": get_delivery_fee_for_region("nairobi"),
             "upcountry_fee": get_delivery_fee_for_region("upcountry"),

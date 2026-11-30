@@ -63,6 +63,45 @@
 </section>
 {% endif %}
 
+<!-- Best sellers -->
+{% if bestsellers %}
+<section class="coast-page shop-frame" aria-labelledby="bestsellers">
+  <header class="nest-section-heading" style="margin-bottom: 24px;">
+    <h2 id="bestsellers">Trending now</h2>
+    <a class="coast-text-link" href="{% url 'storefront:product_list' %}?sort=-created_at">View all</a>
+  </header>
+  <div class="nest-home-products coast-hscroll" role="region" aria-label="Best selling products" tabindex="0">
+    {% for product in bestsellers %}
+      {% include "storefront/_product_card.html" with product=product %}
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<!-- Shop by age -->
+{% if age_groups_with_products %}
+<section class="coast-page shop-frame" aria-labelledby="shop-by-age">
+  <header class="nest-section-heading" style="margin-bottom: 16px;">
+    <h2 id="shop-by-age">Shop by age</h2>
+  </header>
+  <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 20px;">
+    {% for ag in age_groups_with_products %}
+      <a href="{% url 'storefront:product_list' %}?age={{ ag.value }}" class="coast-pill" style="padding: 8px 18px; border-radius: 999px; border: 1px solid var(--shop-border, #e5e7eb); background: white; font-size: .85rem; font-weight: 600; text-decoration: none; color: var(--shop-ink, #111);">{{ ag.label }}</a>
+    {% endfor %}
+  </div>
+  {% for ag in age_groups_with_products %}
+    <div style="margin-bottom: 20px;">
+      <h3 style="font-size: 1rem; font-weight: 700; margin: 0 0 8px; color: var(--coast-deep);">{{ ag.label }}</h3>
+      <div class="nest-home-products coast-hscroll" role="region" aria-label="New arrivals for {{ ag.label }}" tabindex="0">
+        {% for product in ag.products %}
+          {% include "storefront/_product_card.html" with product=product %}
+        {% endfor %}
+      </div>
+    </div>
+  {% endfor %}
+</section>
+{% endif %}
+
 <!-- Featured Products -->
 {% if featured_products %}
 <section class="coast-page shop-frame" aria-labelledby="on-the-rails">
