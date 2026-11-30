@@ -39,6 +39,7 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+          no-cache: true
 
   # Self-hosted runner on the Oracle VM. Only pulls + restarts; never builds.
   # See docs/HANDOFF-KILO-*.md before changing this job.
