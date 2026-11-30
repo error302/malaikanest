@@ -285,6 +285,7 @@ main .boutique-filter-panel #condition-filter button {
 .search-suggest-item img { width: 40px; height: 40px; object-fit: cover; border-radius: 4px; flex-shrink: 0; }
 .search-suggest-name { flex: 1; font-size: .85rem; font-weight: 600; }
 .search-suggest-price { font-size: .8rem; color: var(--shop-muted, #666); font-weight: 600; white-space: nowrap; }
+.coast-occasion-card:hover { border-color: var(--shop-ink-dark, #1a1a1a); box-shadow: 0 2px 8px rgba(0,0,0,.06); }
 .quick-view-dialog { border: none; border-radius: 16px; padding: 24px; max-width: 480px; width: 90vw; max-height: 85vh; overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,.2); }
 .quick-view-dialog::backdrop { background: rgba(0,0,0,.5); }
 .quick-view-close { position: absolute; top: 12px; right: 12px; background: none; border: none; font-size: 1.5rem; cursor: pointer; color: #666; min-width: 32px; min-height: 32px; }
