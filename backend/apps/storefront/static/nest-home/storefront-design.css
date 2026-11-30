@@ -285,6 +285,12 @@ main .boutique-filter-panel #condition-filter button {
 .search-suggest-item img { width: 40px; height: 40px; object-fit: cover; border-radius: 4px; flex-shrink: 0; }
 .search-suggest-name { flex: 1; font-size: .85rem; font-weight: 600; }
 .search-suggest-price { font-size: .8rem; color: var(--shop-muted, #666); font-weight: 600; white-space: nowrap; }
+.quick-view-dialog { border: none; border-radius: 16px; padding: 24px; max-width: 480px; width: 90vw; max-height: 85vh; overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,.2); }
+.quick-view-dialog::backdrop { background: rgba(0,0,0,.5); }
+.quick-view-close { position: absolute; top: 12px; right: 12px; background: none; border: none; font-size: 1.5rem; cursor: pointer; color: #666; min-width: 32px; min-height: 32px; }
+.quick-view-trigger { position: absolute; top: 8px; left: 8px; background: rgba(255,255,255,.9); border: 1px solid var(--shop-border, #e5e7eb); border-radius: 6px; padding: 4px 6px; cursor: pointer; z-index: 2; display: flex; align-items: center; gap: 4px; font-size: .7rem; font-weight: 600; color: var(--shop-ink, #111); }
+.quick-view-trigger:hover { background: white; }
+.shop-product-tile { position: relative; }
 @media (min-width: 768px) { .coast-category-pills { position: static; } }
 .shop-product-tile .nest-save { width: 44px; height: 44px; }
 .shop-product-info { display: grid; gap: 5px; padding-block: 10px; border-bottom: 1px solid var(--shop-border); }

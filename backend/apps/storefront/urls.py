@@ -31,6 +31,7 @@ urlpatterns = [
     path("products/", views.ProductListView.as_view(), name="product_list"),
     path("products/search-suggest/", views.search_suggest, name="search_suggest"),
     path("products/<slug:slug>/", views.ProductDetailView.as_view(), name="product_detail"),
+    path("products/<slug:slug>/quick-view/", views.quick_view, name="quick_view"),
     path("categories/", views.ProductListView.as_view(), name="category_list"),
     path("categories/<path:category_slug>/", views.ProductListView.as_view(), name="category_detail"),
 

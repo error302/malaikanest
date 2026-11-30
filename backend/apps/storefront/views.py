@@ -74,6 +74,40 @@ def search_products(queryset, all_products, query):
     return queryset.none(), False, [suggestions[pk] for pk in suggestion_ids if pk in suggestions]
 
 
+def quick_view(request, slug):
+    """JSON endpoint for the quick-view modal on product cards."""
+    from django.http import JsonResponse
+    product = get_object_or_404(
+        Product.objects.filter(is_active=True, status=PUBLIC_STATUS).select_related("category"),
+        slug=slug,
+    )
+    prepare_product(product)
+    variants = product.shop_variants
+    colors = []
+    sizes = []
+    seen_colors = set()
+    for v in variants:
+        if v.shop_stock and v.color and v.color not in seen_colors:
+            seen_colors.add(v.color)
+            colors.append(v.color)
+        if v.shop_stock and v.size:
+            sizes.append(v.size)
+    return JsonResponse({
+        "name": product.name,
+        "slug": product.slug,
+        "price": str(product.price),
+        "compare_price": str(product.compare_price) if product.compare_price else None,
+        "image": product.get_image_url or "",
+        "description": (product.description or "")[:200],
+        "category": product.category.name if product.category_id else "",
+        "age_group": product.get_age_group_display() if hasattr(product, "get_age_group_display") else product.age_group,
+        "colors": colors,
+        "sizes": list(dict.fromkeys(sizes)),
+        "in_stock": product.shop_stock > 0,
+        "url": f"/products/{product.slug}/",
+    })
+
+
 def search_suggest(request):
     """Lightweight JSON autocomplete endpoint for the search box."""
     from django.http import JsonResponse
@@ -482,6 +516,29 @@ class ProductDetailView(View):
                 ctl_by_id = ctl_qs.in_bulk(ctl_ids)
                 complete_the_look = [prepare_product(ctl_by_id[pk]) for pk in ctl_ids if pk in ctl_by_id][:4]
 
+        # Customers also bought: products co-purchased in paid orders.
+        also_bought = []
+        co_order_ids = list(
+            OrderItem.objects.filter(product=product, order__status=Order.STATUS_PAID)
+            .values_list("order_id", flat=True)
+        )
+        if co_order_ids:
+            co_product_ids = list(
+                OrderItem.objects.filter(order_id__in=co_order_ids)
+                .exclude(product=product)
+                .values("product_id")
+                .annotate(cnt=Sum("quantity"))
+                .order_by("-cnt")
+                .values_list("product_id", flat=True)[:4]
+            )
+            if co_product_ids:
+                ab_qs = shopping_queryset(
+                    Product.objects.filter(pk__in=co_product_ids, is_active=True, status=PUBLIC_STATUS)
+                    .prefetch_related("images").select_related("category")
+                )
+                ab_by_id = ab_qs.in_bulk(co_product_ids)
+                also_bought = [prepare_product(ab_by_id[pk]) for pk in co_product_ids if pk in ab_by_id]
+
         from apps.core.models import SiteSettings
         free_shipping_threshold = SiteSettings.get_free_shipping_threshold()
 
@@ -496,6 +553,7 @@ class ProductDetailView(View):
             "wishlist_ids": get_wishlist_ids(request),
             "related_products": related_products,
             "complete_the_look": complete_the_look,
+            "also_bought": also_bought,
             "mombasa_fee": get_delivery_fee_for_region("mombasa"),
             "nairobi_fee": get_delivery_fee_for_region("nairobi"),
             "upcountry_fee": get_delivery_fee_for_region("upcountry"),
