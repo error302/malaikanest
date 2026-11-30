@@ -31,6 +31,14 @@
           <del><span class="sr-only">Original price </span>KES {{ product.compare_price|floatformat:"-2g" }}</del>
         {% endif %}
       </p>
+      {% if product.shop_colors %}
+        <div class="shop-product-swatches">
+          {% for color in product.shop_colors|slice:":5" %}
+            <span class="swatch" style="background: {{ color|lower }};" title="{{ color }}"></span>
+          {% endfor %}
+          {% if product.shop_colors|length > 5 %}<span class="swatch-more">+{{ product.shop_colors|length|add:"-5" }}</span>{% endif %}
+        </div>
+      {% endif %}
       {% if product.shop_sizes %}
         <p class="shop-product-sizes"><span>Sizes</span> {{ product.shop_sizes|join:", " }}</p>
       {% elif product.age_range %}

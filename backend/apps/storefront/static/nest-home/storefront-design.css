@@ -271,11 +271,20 @@ main .boutique-filter-panel #condition-filter button {
 .shop-product-badges .badge-lowstock { background: #d97706; }
 .shop-product-badges .badge-preloved { background: #7c3aed; }
 .shop-product-badges .badge-soldout { background: #6b7280; }
+.shop-product-swatches { display: flex; gap: 4px; margin-top: 6px; align-items: center; }
+.shop-product-swatches .swatch { width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(0,0,0,.15); display: inline-block; }
+.shop-product-swatches .swatch-more { font-size: .68rem; color: var(--shop-muted, #666); font-weight: 600; }
 .shop-product-tile .nest-save-form { top: 6px; right: 6px; }
 .coast-category-pills { display: flex; gap: 8px; overflow-x: auto; padding: 8px 0 12px; scrollbar-width: none; -ms-overflow-style: none; position: sticky; top: 0; z-index: 10; background: var(--shop-page-bg, #fff); }
 .coast-category-pills::-webkit-scrollbar { display: none; }
 .coast-category-pills .coast-pill { flex-shrink: 0; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--shop-border, #e5e7eb); background: white; font-size: .82rem; font-weight: 600; text-decoration: none; color: var(--shop-ink, #111); white-space: nowrap; min-height: 36px; display: inline-flex; align-items: center; }
 .coast-category-pills .coast-pill.is-active { background: var(--shop-ink-dark, #1a1a1a); color: white; border-color: var(--shop-ink-dark, #1a1a1a); }
+.search-suggest { position: absolute; top: 100%; left: 0; right: 0; background: white; border: 1px solid var(--shop-border, #e5e7eb); border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,.1); z-index: 100; max-height: 320px; overflow-y: auto; margin-top: 4px; }
+.search-suggest-item { display: flex; align-items: center; gap: 10px; padding: 8px 12px; text-decoration: none; color: var(--shop-ink, #111); border-bottom: 1px solid var(--shop-border, #f0f0f0); }
+.search-suggest-item:hover { background: var(--shop-warm, #fafafa); }
+.search-suggest-item img { width: 40px; height: 40px; object-fit: cover; border-radius: 4px; flex-shrink: 0; }
+.search-suggest-name { flex: 1; font-size: .85rem; font-weight: 600; }
+.search-suggest-price { font-size: .8rem; color: var(--shop-muted, #666); font-weight: 600; white-space: nowrap; }
 @media (min-width: 768px) { .coast-category-pills { position: static; } }
 .shop-product-tile .nest-save { width: 44px; height: 44px; }
 .shop-product-info { display: grid; gap: 5px; padding-block: 10px; border-bottom: 1px solid var(--shop-border); }

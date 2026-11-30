@@ -326,6 +326,18 @@
   <!-- Recently viewed -->
   <div data-recently-viewed hidden style="margin-bottom: 2rem;"></div>
 
+  <!-- Complete the look -->
+  {% if complete_the_look %}
+    <div class="nest-pdp-related">
+      <h2 style="font-family: var(--coast-heading); font-size: clamp(1.75rem, 4vw, 2.5rem); font-weight: 800; color: var(--coast-deep); margin-bottom: 24px;">Complete the look</h2>
+      <div class="pdp-related-rail" role="region" aria-label="Complete the look" tabindex="0">
+        {% for rel in complete_the_look %}
+          {% include "storefront/_product_card.html" with product=rel %}
+        {% endfor %}
+      </div>
+    </div>
+  {% endif %}
+
   <!-- Related Products -->
   {% if related_products %}
     <div class="nest-pdp-related">
