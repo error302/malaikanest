@@ -7,6 +7,29 @@ const paymentMethods: Record<string, string> = {
   mpesa: "M-Pesa", paypal: "PayPal", pesapal: "Pesapal", card: "Card",
 };
 
+function EyeIcon({ off }: { off: boolean }) {
+  return off ? (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M17.9 17.9A10.4 10.4 0 0 1 12 20C6 20 2 12 2 12a18.5 18.5 0 0 1 5.1-5.9M9.9 4.2A10 10 0 0 1 12 4c6 0 10 8 10 8a18.6 18.6 0 0 1-2.2 3.2M2 2l20 20M9.9 9.9a3 3 0 0 0 4.2 4.2" />
+    </svg>
+  ) : (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M2 12s3.6-8 10-8 10 8 10 8-3.6 8-10 8-10-8-10-8Z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  );
+}
+
+/** Presentation-only privacy toggle. Server-side authorization is unaffected. */
+function AmountToggle({ hidden, onToggle }: { hidden: boolean; onToggle: () => void }) {
+  const label = hidden ? "Show sales amounts" : "Hide sales amounts";
+  return (
+    <button type="button" className="amount-toggle" onClick={onToggle} aria-pressed={hidden} aria-label={label} title={label}>
+      <EyeIcon off={!hidden} />
+    </button>
+  );
+}
+
 function VerificationChecklist() {
   return (
     <div className="verify-checklist">
@@ -132,7 +155,7 @@ export function Dashboard() {
   }
 
   function displayAmount(value: string) {
-    return hideAmounts ? "Amount hidden" : money.format(Number(value));
+    return hideAmounts ? "KES \u2022\u2022\u2022\u2022" : money.format(Number(value));
   }
 
   useEffect(() => {
@@ -159,8 +182,11 @@ export function Dashboard() {
         {data && (
           <>
             <div className="kpi">
-              <span className="kpi-label">Gross sales</span>
-              <strong className="kpi-value">{displayAmount(data.payments?.received ?? "0")}</strong>
+              <div className="kpi-head">
+                <span className="kpi-label">Gross sales</span>
+                <AmountToggle hidden={hideAmounts} onToggle={toggleAmounts} />
+              </div>
+              <strong className={hideAmounts ? "kpi-value amount-masked" : "kpi-value"}>{displayAmount(data.payments?.received ?? "0")}</strong>
             </div>
             <div className="kpi">
               <span className="kpi-label">Total orders</span>
@@ -214,9 +240,7 @@ export function Dashboard() {
         <section className="panel sales-panel" aria-labelledby="sales-title">
           <div className="section-heading">
             <h3 id="sales-title">Payments received</h3>
-            <button type="button" className="btn ghost small" onClick={toggleAmounts} aria-pressed={hideAmounts}>
-              {hideAmounts ? "Show amounts" : "Hide amounts"}
-            </button>
+            <AmountToggle hidden={hideAmounts} onToggle={toggleAmounts} />
             <label className="sales-period">
               <span>Period</span>
               <select value={period} onChange={(event) => {
@@ -246,7 +270,7 @@ export function Dashboard() {
             <p>Payment details are unavailable.</p>
           ) : (
             <>
-              <p className="sales-total">{displayAmount(data.payments?.received ?? "0")}</p>
+              <p className={hideAmounts ? "sales-total is-masked" : "sales-total"}>{displayAmount(data.payments?.received ?? "0")}</p>
               <p className="sales-note">Gross online payments recorded by the shop, before refunds and fees.</p>
               {data.payments?.by_method?.length > 0 && (
                 <ul className="dashboard-list">
@@ -288,7 +312,7 @@ export function Dashboard() {
                 {data.recent_orders.map(order => (
                   <li key={order.id}>
                     <span><strong>{order.order_number}</strong><small>{order.customer_name} Â· {date.format(new Date(order.created_at))}</small></span>
-                    <span>{money.format(Number(order.total))}<small>{ORDER_STATUS_LABELS[order.status as OrderStatus] ?? order.status}</small></span>
+                    <span><span className={hideAmounts ? "amount-masked" : undefined}>{displayAmount(order.total)}</span><small>{ORDER_STATUS_LABELS[order.status as OrderStatus] ?? order.status}</small></span>
                   </li>
                 ))}
               </ul>

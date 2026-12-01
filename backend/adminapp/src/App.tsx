@@ -100,6 +100,7 @@ export function App() {
           <button className="logout" disabled={signingOut} onClick={logout}>{signingOut ? "Signing out…" : "Sign out"}</button>
         </nav>
       </aside>
+      <div className="shell-main">
       <div className="topbar">
         <div className="topbar-left">
           <button className="mobile-menu-toggle" onClick={() => setMenu(!menu)} aria-label="Toggle navigation">
@@ -127,6 +128,7 @@ export function App() {
           {view === "settings" && <StorefrontSettings />}
         </PageBoundary>
       </main>
+      </div>
     </div>
   </>;
 }

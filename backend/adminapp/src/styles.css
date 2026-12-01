@@ -56,6 +56,7 @@ body {
 
 /* ---------- Shell ---------- */
 .shell { display: flex; min-height: 100vh; min-height: 100dvh; }
+.shell-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .side {
   width: 232px;
   flex-shrink: 0;
@@ -146,19 +147,22 @@ body {
 .side-collapsed .nav-label { display: none; }
 .side-collapsed .manager-navigation a { justify-content: center; }
 .side-collapsed .sidebar-toggle svg { transform: rotate(180deg); }
-.sidebar-toggle {
+.side .sidebar-toggle {
   display: flex; align-items: center; justify-content: center;
-  width: 28px; height: 28px; border: 1px solid var(--border);
+  width: 28px; height: 28px; min-width: 28px; min-height: 28px; padding: 0;
+  border: 1px solid var(--border);
   background: var(--surface-2); border-radius: 50%;
   position: absolute; right: -14px; top: 20px;
   cursor: pointer; z-index: 50;
 }
-.sidebar-toggle:hover { background: var(--accent-wash); }
+.side .sidebar-toggle:hover { background: var(--accent-wash); }
 @media (max-width: 767px) {
   .mobile-menu-toggle { display: block; }
   .topbar { padding: 12px 16px; }
-  .sidebar-toggle { display: none; }
+  .side .sidebar-toggle { display: none; }
 }
+.main {
+  flex: 1;
   padding: 28px 34px 60px;
   max-width: 1400px;
   min-width: 0;
@@ -171,6 +175,24 @@ body {
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr)); gap: 14px; margin-bottom: 28px; }
 .dashboard-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 14px; margin-bottom: 24px; }
 .kpi-label { font-size: 11.5px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); font-weight: 650; display: block; margin-bottom: 6px; }
+.kpi-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.kpi-head .kpi-label { margin-bottom: 0; }
+.amount-toggle {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  border-radius: 8px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.amount-toggle:hover { background: var(--accent-wash); color: var(--navy); }
+.amount-toggle:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.amount-masked { letter-spacing: .14em; color: var(--muted); }
 .kpi-value { font-size: 1.5rem; font-weight: 800; letter-spacing: -0.5px; color: var(--navy); display: block; font-variant-numeric: tabular-nums; }
 .chart-container { overflow-x: auto; padding: 10px 0; }
 .revenue-chart { width: 100%; height: 200px; min-width: 400px; }
@@ -600,10 +622,16 @@ dialog::backdrop { background: rgba(27, 48, 74, 0.55); }
 .verification-result dt { font-weight: 700; color: var(--muted); }
 .verification-result dd { margin: 0; overflow-wrap: anywhere; }
 .sales-panel { background: var(--accent-wash); border-color: #e8c9bc; }
-.sales-panel .sales-total { font-size: clamp(1.6rem, 4vw, 3.25rem); letter-spacing: -.045em; }
+.sales-panel .sales-total { font-size: clamp(1.5rem, 2.8vw, 2.25rem); letter-spacing: -.03em; }
 .dispatch-panel .dashboard-list strong { font-size: 1.25rem; }
-.sales-period { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: .875rem; color: var(--muted); }
-.sales-total { margin: 10px 0 4px; color: var(--navy); font-size: clamp(1.6rem, 6vw, 2.8rem); font-weight: 750; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.sales-period { display: flex; align-items: center; flex-wrap: nowrap; gap: 8px; font-size: .875rem; color: var(--muted); }
+.sales-period span { white-space: nowrap; }
+@media (min-width: 620px) {
+  .sales-panel .section-heading { flex-wrap: nowrap; justify-content: flex-start; gap: 10px; }
+  .sales-panel .section-heading .sales-period { margin-left: auto; }
+}
+.sales-total { margin: 10px 0 4px; color: var(--navy); font-size: clamp(1.5rem, 2.6vw, 2.1rem); font-weight: 750; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.sales-total.is-masked { color: var(--muted); font-size: clamp(1.4rem, 2.2vw, 1.75rem); letter-spacing: .12em; }
 .sales-note { margin: 4px 0 12px; color: var(--muted); font-size: .875rem; }
 .dashboard-list { padding: 0; margin: 6px 0 0; list-style: none; }
 .dashboard-list li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
