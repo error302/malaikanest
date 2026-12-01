@@ -274,7 +274,7 @@ export interface Analytics {
   total_users: number;
   total_products: number;
   monthly: { month: string | null; revenue: number; orders: number }[];
-  low_stock: { product: string; available: number; quantity: number }[];
+  low_stock: { product: string; slug: string; available: number; quantity: number }[];
   recent_orders: {
     id: number;
     order_number: string;

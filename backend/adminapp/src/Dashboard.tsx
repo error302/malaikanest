@@ -301,11 +301,21 @@ export function Dashboard() {
             </div>
             {data.low_stock.length ? (
               <ul className="dashboard-list">
-                {data.low_stock.map((stock, index) => (
-                  <li key={index}><span>{stock.product}</span><strong>{stock.available} left</strong></li>
+                {data.low_stock.slice(0, 8).map((stock, index) => (
+                  <li key={index}>
+                    <span>
+                      <a href={`/products/${stock.slug}/`} target="_blank" rel="noopener noreferrer" className="low-stock-link">{stock.product}</a>
+                    </span>
+                    <strong className={stock.available <= 2 ? "text-danger" : ""}>{stock.available} left</strong>
+                  </li>
                 ))}
               </ul>
-            ) : <p>No low-stock products.</p>}
+            ) : (
+              <div className="empty-state">
+                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><circle cx="7" cy="7" r="1.5"/></svg>
+                <p>All products are well stocked.</p>
+              </div>
+            )}
           </section>
         </div>
       )}

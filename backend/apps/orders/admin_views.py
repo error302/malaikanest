@@ -82,6 +82,7 @@ class AdminAnalyticsView(APIView):
         low_stock_list = [
             {
                 "product": inv.product.name,
+                "slug": inv.product.slug,
                 "available": inv.available(),
                 "quantity": inv.quantity,
             }
