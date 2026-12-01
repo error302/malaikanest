@@ -92,6 +92,25 @@ def quick_view(request, slug):
             colors.append(v.color)
         if v.shop_stock and v.size:
             sizes.append(v.size)
+
+    gallery = []
+    for img in product.images.all():
+        url = img.get_image_url
+        if url:
+            gallery.append({"url": url, "variant_id": img.variant_id, "alt_text": img.alt_text or ""})
+    if product.get_image_url and not any(g["url"] == product.get_image_url for g in gallery):
+        gallery.insert(0, {"url": product.get_image_url, "variant_id": None, "alt_text": "Cover photo"})
+
+    variant_data = []
+    for v in variants:
+        variant_data.append({
+            "id": str(v.pk),
+            "size": v.size,
+            "color": v.color,
+            "stock": v.shop_stock,
+            "price": str(v.shop_price),
+        })
+
     return JsonResponse({
         "name": product.name,
         "slug": product.slug,
@@ -105,6 +124,8 @@ def quick_view(request, slug):
         "sizes": list(dict.fromkeys(sizes)),
         "in_stock": product.shop_stock > 0,
         "url": f"/products/{product.slug}/",
+        "gallery": gallery,
+        "variants": variant_data,
     })
 
 
