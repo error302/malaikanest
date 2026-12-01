@@ -460,47 +460,240 @@
     })();
   </script>
   <dialog id="quick-view-modal" class="quick-view-dialog" aria-label="Quick view">
-    <button type="button" class="quick-view-close" aria-label="Close">&times;</button>
-    <div id="quick-view-content"></div>
+    <div class="qv-dialog">
+      <button type="button" class="quick-view-close" aria-label="Close">&times;</button>
+      <div id="quick-view-content"></div>
+    </div>
   </dialog>
   <script>
     (function () {
       var modal = document.getElementById('quick-view-modal');
       var content = document.getElementById('quick-view-content');
       if (!modal || !content) return;
+
+      var currentProduct = null;
+      var selectedVariant = null;
+      var qty = 1;
+      var focusTrap = null;
+      var lastFocus = null;
+
+      function esc(s) { return s ? String(s).replace(/[&<>"']/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }) : ''; }
+      function fmt(v) { return 'KES ' + Number(v).toLocaleString('en-KE', {maximumFractionDigits: 0}); }
+
+      function renderGallery(d) {
+        var imgs = d.gallery && d.gallery.length ? d.gallery : (d.image ? [{url: d.image}] : []);
+        if (!imgs.length) return '<div class="qv-no-photo">No photo available</div>';
+        var main = imgs[0].url;
+        var html = '<div class="qv-gallery">' +
+          '<div class="qv-main-photo"><img src="' + esc(main) + '" alt="' + esc(d.name) + '" width="600" height="600" loading="eager" fetchpriority="high"></div>';
+        if (imgs.length > 1) {
+          html += '<div class="qv-thumbs" role="group" aria-label="Product photos">';
+          imgs.forEach(function (img, i) {
+            html += '<button type="button" class="qv-thumb' + (i === 0 ? ' is-active' : '') + '" data-src="' + esc(img.url) + '" aria-label="Photo ' + (i + 1) + '"><img src="' + esc(img.url) + '" alt="" width="56" height="56" loading="lazy"></button>';
+          });
+          html += '</div>';
+        }
+        html += '</div>';
+        return html;
+      }
+
+      function renderVariants(d) {
+        if (!d.variants || !d.variants.length) return '';
+        var colors = d.colors && d.colors.length ? d.colors : [];
+        var sizes = d.sizes && d.sizes.length ? d.sizes : [];
+        var html = '';
+        if (colors.length) {
+          html += '<div class="qv-variant-group"><label>Colour</label><div class="qv-variant-options">';
+          colors.forEach(function (c) {
+            var available = d.variants.some(function (v) { return v.color === c && v.stock > 0; });
+            html += '<button type="button" class="qv-variant-opt' + (available ? '' : ' is-disabled') + '" data-variant-color="' + esc(c) + '" ' + (available ? '' : 'disabled') + '>' + esc(c) + '</button>';
+          });
+          html += '</div></div>';
+        }
+        if (sizes.length) {
+          html += '<div class="qv-variant-group"><label>Size</label><div class="qv-variant-options">';
+          sizes.forEach(function (s) {
+            var available = d.variants.some(function (v) { return v.size === s && v.stock > 0; });
+            html += '<button type="button" class="qv-variant-opt' + (available ? '' : ' is-disabled') + '" data-variant-size="' + esc(s) + '" ' + (available ? '' : 'disabled') + '>' + esc(s) + '</button>';
+          });
+          html += '</div></div>';
+        }
+        return html;
+      }
+
+      function renderProduct(d) {
+        var price = d.compare_price && parseFloat(d.compare_price) > parseFloat(d.price)
+          ? '<del class="qv-price-old">' + fmt(d.compare_price) + '</del><strong class="qv-price-now">' + fmt(d.price) + '</strong>'
+          : '<strong class="qv-price-now">' + fmt(d.price) + '</strong>';
+        var stock = d.in_stock
+          ? '<p class="qv-stock in-stock">In stock</p>'
+          : '<p class="qv-stock out-of-stock">Sold out</p>';
+
+        return '<div class="qv-layout">' +
+          renderGallery(d) +
+          '<div class="qv-info">' +
+          '<h2 class="qv-title">' + esc(d.name) + '</h2>' +
+          '<p class="qv-price">' + price + '</p>' +
+          stock +
+          renderVariants(d) +
+          '<div class="qv-qty-row">' +
+            '<div class="qv-qty">' +
+              '<button type="button" class="qv-qty-btn" data-qty-step="-1" aria-label="Decrease quantity">−</button>' +
+              '<input type="number" class="qv-qty-input" value="1" min="1" max="99" aria-label="Quantity" inputmode="numeric">' +
+              '<button type="button" class="qv-qty-btn" data-qty-step="1" aria-label="Increase quantity">+</button>' +
+            '</div>' +
+            '<p class="qv-stock-note" id="qv-stock-note"></p>' +
+          '</div>' +
+          '<button type="button" class="coast-button coast-button-mango qv-add-btn" id="qv-add-btn" disabled>Select options</button>' +
+          '<p class="qv-error" id="qv-error" hidden></p>' +
+          '<a class="qv-full-link" href="' + esc(d.url) + '">View full product details</a>' +
+          (d.description ? '<p class="qv-desc">' + esc(d.description) + '</p>' : '') +
+          '</div>' +
+          '</div>';
+      }
+
+      function findMatchingVariant(d, color, size) {
+        if (!d.variants || !d.variants.length) return null;
+        return d.variants.find(function (v) {
+          return (color ? v.color === color : !v.color) && (size ? v.size === size : !v.size);
+        });
+      }
+
+      function updateAddButton(d) {
+        var btn = document.getElementById('qv-add-btn');
+        var error = document.getElementById('qv-error');
+        if (!btn) return;
+        var hasColors = d.colors && d.colors.length;
+        var hasSizes = d.sizes && d.sizes.length;
+        var colorSelected = document.querySelector('.qv-variant-opt.is-selected[data-variant-color]');
+        var sizeSelected = document.querySelector('.qv-variant-opt.is-selected[data-variant-size]');
+        var needsColor = hasColors && !colorSelected;
+        var needsSize = hasSizes && !sizeSelected;
+
+        if (needsColor || needsSize) {
+          btn.disabled = true;
+          btn.textContent = 'Select options';
+          if (error) error.hidden = true;
+          return;
+        }
+
+        if (d.variants && d.variants.length) {
+          var color = colorSelected ? colorSelected.dataset.variantColor : null;
+          var size = sizeSelected ? sizeSelected.dataset.variantSize : null;
+          var v = findMatchingVariant(d, color, size);
+          if (!v || v.stock <= 0) {
+            btn.disabled = true;
+            btn.textContent = 'Unavailable';
+            if (error) { error.textContent = 'This combination is out of stock.'; error.hidden = false; }
+            return;
+          }
+          selectedVariant = v;
+          var stockNote = document.getElementById('qv-stock-note');
+          if (stockNote) stockNote.textContent = v.stock + ' available';
+          btn.disabled = false;
+          btn.textContent = 'Add to bag';
+          if (error) error.hidden = true;
+        } else {
+          selectedVariant = null;
+          btn.disabled = false;
+          btn.textContent = 'Add to bag';
+          if (error) error.hidden = true;
+        }
+      }
+
+      function selectVariantOpt(el) {
+        var group = el.closest('.qv-variant-options');
+        if (!group) return;
+        group.querySelectorAll('.qv-variant-opt').forEach(function (o) { o.classList.remove('is-selected'); });
+        el.classList.add('is-selected');
+        updateAddButton(currentProduct);
+      }
+
+      function openQuickView(slug) {
+        lastFocus = document.activeElement;
+        content.innerHTML = '<div class="qv-loading"><div class="skeleton skeleton-title"></div><div class="skeleton skeleton-number"></div><div class="skeleton skeleton-row"></div></div>';
+        modal.showModal();
+        document.body.style.overflow = 'hidden';
+        fetch('/products/' + slug + '/quick-view/')
+          .then(function (r) { return r.json(); })
+          .then(function (d) {
+            currentProduct = d;
+            selectedVariant = null;
+            qty = 1;
+            content.innerHTML = renderProduct(d);
+            updateAddButton(d);
+            // Focus first focusable element for accessibility
+            var first = modal.querySelector('button, [href], input');
+            if (first) first.focus();
+          })
+          .catch(function () {
+            content.innerHTML = '<div class="qv-error-state"><p>Could not load product.</p><a href="/products/' + slug + '/">View page</a></div>';
+          });
+      }
+
+      function closeQuickView() {
+        if (modal.open) modal.close();
+        document.body.style.overflow = '';
+        if (lastFocus && lastFocus.focus) lastFocus.focus();
+      }
+
+      // Open on eye icon click
       document.addEventListener('click', function (e) {
         var btn = e.target.closest('[data-quick-view]');
         if (!btn) return;
         e.preventDefault();
-        var slug = btn.getAttribute('data-quick-view');
-        content.innerHTML = '<p style="text-align:center;padding:2rem;">Loading...</p>';
-        modal.showModal();
-        fetch('/products/' + slug + '/quick-view/')
-          .then(function (r) { return r.json(); })
-          .then(function (d) {
-            var img = d.image ? '<img src="' + d.image + '" alt="" style="width:100%;max-height:300px;object-fit:contain;border-radius:8px;margin-bottom:1rem;">' : '';
-            var price = d.compare_price && parseFloat(d.compare_price) > parseFloat(d.price)
-              ? '<del style="color:#999;margin-right:8px;">KES ' + d.compare_price + '</del><strong>KES ' + d.price + '</strong>'
-              : '<strong>KES ' + d.price + '</strong>';
-            var sizes = d.sizes && d.sizes.length ? '<p style="font-size:.85rem;color:#666;margin:.5rem 0;">Sizes: ' + d.sizes.join(', ') + '</p>' : '';
-            var colors = d.colors && d.colors.length ? '<p style="font-size:.85rem;color:#666;margin:.5rem 0;">Colors: ' + d.colors.join(', ') + '</p>' : '';
-            content.innerHTML = img +
-              '<h2 style="font-size:1.25rem;font-weight:700;margin:.5rem 0;">' + d.name + '</h2>' +
-              '<p style="font-size:1.1rem;margin:.5rem 0;">' + price + '</p>' +
-              (d.in_stock ? '<p style="color:#16a34a;font-size:.85rem;font-weight:600;">In stock</p>' : '<p style="color:#dc2626;font-size:.85rem;font-weight:600;">Sold out</p>') +
-              sizes + colors +
-              '<p style="font-size:.85rem;color:#555;margin:.75rem 0;">' + (d.description || '') + '</p>' +
-              '<a href="' + d.url + '" class="coast-button" style="display:inline-block;margin-top:1rem;text-decoration:none;">View full details</a>';
-          })
-          .catch(function () {
-            content.innerHTML = '<p style="text-align:center;padding:2rem;color:#dc2626;">Could not load product. <a href="/products/' + slug + '/">View page</a></p>';
-          });
+        openQuickView(btn.getAttribute('data-quick-view'));
       });
+
+      // Close on backdrop click or close button
       modal.addEventListener('click', function (e) {
-        if (e.target === modal) modal.close();
+        if (e.target === modal) closeQuickView();
       });
       var closeBtn = modal.querySelector('.quick-view-close');
-      if (closeBtn) closeBtn.addEventListener('click', function () { modal.close(); });
+      if (closeBtn) closeBtn.addEventListener('click', closeQuickView);
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && modal.open) closeQuickView();
+      });
+
+      // Variant selection
+      content.addEventListener('click', function (e) {
+        var opt = e.target.closest('.qv-variant-opt');
+        if (opt && !opt.disabled) { selectVariantOpt(opt); return; }
+        var thumb = e.target.closest('.qv-thumb');
+        if (thumb) {
+          var mainImg = content.querySelector('.qv-main-photo img');
+          if (mainImg) mainImg.src = thumb.dataset.src;
+          content.querySelectorAll('.qv-thumb').forEach(function (t) { t.classList.remove('is-active'); });
+          thumb.classList.add('is-active');
+          return;
+        }
+        var qtyBtn = e.target.closest('[data-qty-step]');
+        if (qtyBtn) {
+          var input = content.querySelector('.qv-qty-input');
+          if (input) {
+            var v = parseInt(input.value || '1', 10) + parseInt(qtyBtn.dataset.qtyStep, 10);
+            var max = selectedVariant ? selectedVariant.stock : 99;
+            v = Math.max(1, Math.min(v, max));
+            input.value = v;
+            qty = v;
+          }
+          return;
+        }
+        var addBtn = e.target.closest('#qv-add-btn');
+        if (addBtn && !addBtn.disabled && currentProduct) {
+          // For now, navigate to full product page to add (keeps existing cart flow intact).
+          window.location.href = currentProduct.url + '?variant=' + (selectedVariant ? selectedVariant.id : '') + '&qty=' + qty;
+        }
+      });
+
+      // Trap focus inside modal
+      modal.addEventListener('keydown', function (e) {
+        if (e.key !== 'Tab' || !modal.open) return;
+        var focusable = modal.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+        var first = focusable[0], last = focusable[focusable.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      });
     })();
   </script>
   <script>

@@ -26,6 +26,10 @@ export function App() {
   const [sessionError, setSessionError] = useState("");
   const [view, setView] = useState<View>(currentView);
   const [menu, setMenu] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => {
+    try { return localStorage.getItem("manager_sidebar_collapsed") === "true"; }
+    catch { return false; }
+  });
   const [offline, setOffline] = useState(!navigator.onLine);
   const [signingOut, setSigningOut] = useState(false);
   const main = useRef<HTMLElement>(null);
@@ -53,6 +57,9 @@ export function App() {
     return () => { window.removeEventListener("online", network); window.removeEventListener("offline", network); window.removeEventListener("hashchange", navigate); };
   }, []);
   useEffect(() => { document.title = `${views[view]} - Malaika Nest`; }, [view]);
+  useEffect(() => {
+    try { localStorage.setItem("manager_sidebar_collapsed", String(collapsed)); } catch { /* ignore */ }
+  }, [collapsed]);
   async function logout() {
     if (signingOut || !window.dispatchEvent(new Event("manager:before-navigate", { cancelable: true }))) return;
     setSigningOut(true);
@@ -65,11 +72,14 @@ export function App() {
   return <>
     <a className="skip-link" href="#manager-content">Skip to content</a>
     <div className="shell">
-      <aside className="side">
+      <aside className={`side ${collapsed ? "side-collapsed" : ""}`}>
         <div className="brand">
           <img src="/static/nest-home/original-malaika-logo.webp" alt="" width={42} height={48} />
-          <div>Malaika Nest<small>Store manager</small></div>
+          {!collapsed && <div>Malaika Nest<small>Store manager</small></div>}
         </div>
+        <button className="sidebar-toggle" onClick={() => setCollapsed(!collapsed)} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={collapsed ? "M9 18l6-6-6-6" : "M15 18l-6-6 6-6"}/></svg>
+        </button>
         <button className="menu-toggle" aria-expanded={menu} aria-controls="manager-navigation" onClick={() => setMenu(!menu)}>{menu ? "Close menu" : "Menu"}</button>
         <nav id="manager-navigation" aria-label="Store management" className={menu ? "manager-navigation open" : "manager-navigation"}>
           {Object.entries(views).filter(([key]) => key !== "products/new").map(([key, label]) => (
@@ -90,6 +100,21 @@ export function App() {
           <button className="logout" disabled={signingOut} onClick={logout}>{signingOut ? "Signing out…" : "Sign out"}</button>
         </nav>
       </aside>
+      <div className="topbar">
+        <div className="topbar-left">
+          <button className="mobile-menu-toggle" onClick={() => setMenu(!menu)} aria-label="Toggle navigation">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <nav className="breadcrumbs" aria-label="Breadcrumb">
+            <a href="#dashboard">Overview</a>
+            <span>/</span>
+            <span>{views[view]}</span>
+          </nav>
+        </div>
+        <div className="topbar-right">
+          <span className="topbar-user">Store Manager</span>
+        </div>
+      </div>
       <main ref={main} id="manager-content" className="main" tabIndex={-1}>
         {offline && <p className="error" role="status">You are offline. Reconnect before saving. Unsaved fields stay on this page.</p>}
         {sessionError && <div className="error" role="alert">{sessionError}</div>}
