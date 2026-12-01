@@ -155,6 +155,61 @@ export function Dashboard() {
         </nav>
       </div>
 
+      <div className="dashboard-kpis">
+        {data && (
+          <>
+            <div className="kpi">
+              <span className="kpi-label">Gross sales</span>
+              <strong className="kpi-value">{displayAmount(data.payments?.received ?? "0")}</strong>
+            </div>
+            <div className="kpi">
+              <span className="kpi-label">Total orders</span>
+              <strong className="kpi-value">{data.total_orders}</strong>
+            </div>
+            <div className="kpi">
+              <span className="kpi-label">Paid orders</span>
+              <strong className="kpi-value">{data.payments?.to_dispatch ?? "—"}</strong>
+            </div>
+            <div className="kpi">
+              <span className="kpi-label">Pending payments</span>
+              <strong className="kpi-value">{data.payments?.awaiting_payment ?? "—"}</strong>
+            </div>
+            <div className="kpi">
+              <span className="kpi-label">Low stock</span>
+              <strong className="kpi-value">{data.low_stock.length}</strong>
+            </div>
+            <div className="kpi">
+              <span className="kpi-label">Customers</span>
+              <strong className="kpi-value">{data.total_users}</strong>
+            </div>
+          </>
+        )}
+      </div>
+
+      {data && data.monthly && data.monthly.length > 0 && (
+        <section className="panel" aria-labelledby="revenue-chart-title">
+          <div className="section-heading">
+            <h3 id="revenue-chart-title">Sales over time</h3>
+          </div>
+          <div className="chart-container">
+            <svg viewBox="0 0 600 200" className="revenue-chart" aria-label="Revenue chart">
+              {data.monthly.map((m, i) => {
+                const max = Math.max(...data.monthly.map(x => x.revenue));
+                const height = max > 0 ? (m.revenue / max) * 160 : 0;
+                const x = 20 + i * (560 / data.monthly.length);
+                const y = 180 - height;
+                return (
+                  <g key={i}>
+                    <rect x={x} y={y} width={Math.max(560 / data.monthly.length - 4, 2)} height={height} fill="var(--accent)" rx="2" />
+                    <text x={x + (560 / data.monthly.length - 4) / 2} y={195} fontSize="10" textAnchor="middle" fill="var(--muted)">{m.month ? m.month.split("-")[1] + "/" + m.month.split("-")[0].slice(2) : "?"}</text>
+                  </g>
+                );
+              })}
+            </svg>
+          </div>
+        </section>
+      )}
+
       <div className="dashboard-work">
         <section className="panel sales-panel" aria-labelledby="sales-title">
           <div className="section-heading">
@@ -191,9 +246,9 @@ export function Dashboard() {
             <p>Payment details are unavailable.</p>
           ) : (
             <>
-              <p className="sales-total">{displayAmount(data.payments.received)}</p>
+              <p className="sales-total">{displayAmount(data.payments?.received ?? "0")}</p>
               <p className="sales-note">Gross online payments recorded by the shop, before refunds and fees.</p>
-              {data.payments.by_method.length > 0 && (
+              {data.payments?.by_method?.length > 0 && (
                 <ul className="dashboard-list">
                   {data.payments.by_method.map(row => (
                     <li key={row.method}>
@@ -214,7 +269,7 @@ export function Dashboard() {
               <a href="#orders">View orders</a>
             </div>
             <ul className="dashboard-list">
-              <li><span>Ready to prepare or send</span><strong>{data.payments.to_dispatch}</strong></li>
+              <li><span>Ready to prepare or send</span><strong>{data.payments?.to_dispatch ?? 0}</strong></li>
               <li><span>Awaiting payment</span><strong>{data.payments.awaiting_payment}</strong></li>
             </ul>
           </section>
