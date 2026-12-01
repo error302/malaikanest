@@ -410,6 +410,55 @@
 
   <script src="{% static 'storefront/browser.js' %}?v=2" defer></script>
   <script src="{% static 'nest-home/recently-viewed.js' %}" defer></script>
+  <script>
+    // PWA install prompt for mobile users who haven't installed the app.
+    (function () {
+      var DISMISS_KEY = "malaika_pwa_dismissed";
+      var isMobile = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+      var isStandalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+      if (!isMobile || isStandalone) return;
+      try { if (localStorage.getItem(DISMISS_KEY)) return; } catch (e) {}
+
+      var deferredPrompt;
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        deferredPrompt = e;
+        showBanner();
+      });
+
+      function showBanner() {
+        if (document.getElementById('pwa-banner')) return;
+        var banner = document.createElement('div');
+        banner.id = 'pwa-banner';
+        banner.setAttribute('role', 'region');
+        banner.setAttribute('aria-label', 'Install Malaika Nest app');
+        banner.innerHTML =
+          '<div style="position:fixed;bottom:72px;left:12px;right:12px;z-index:9999;' +
+          'background:var(--shop-ink-dark,#1a1a1a);color:white;border-radius:12px;' +
+          'padding:14px 16px;box-shadow:0 8px 24px rgba(0,0,0,.2);display:flex;' +
+          'align-items:center;gap:12px;font-size:.85rem;line-height:1.4;">' +
+          '<span style="flex:1;">Get the Malaika Nest app for a faster shopping experience.</span>' +
+          '<button id="pwa-install-btn" style="background:#fff;color:#111;border:0;border-radius:8px;' +
+          'padding:8px 14px;font-weight:700;font-size:.8rem;cursor:pointer;white-space:nowrap;">Install</button>' +
+          '<button id="pwa-dismiss-btn" aria-label="Dismiss" style="background:transparent;border:0;' +
+          'color:#aaa;font-size:1.1rem;cursor:pointer;padding:4px 8px;line-height:1;">&times;</button>' +
+          '</div>';
+        document.body.appendChild(banner);
+        document.getElementById('pwa-install-btn').addEventListener('click', function () {
+          if (!deferredPrompt) { dismiss(); return; }
+          deferredPrompt.prompt();
+          deferredPrompt.userChoice.then(function () { deferredPrompt = null; dismiss(); });
+        });
+        document.getElementById('pwa-dismiss-btn').addEventListener('click', dismiss);
+      }
+
+      function dismiss() {
+        var banner = document.getElementById('pwa-banner');
+        if (banner) banner.remove();
+        try { localStorage.setItem(DISMISS_KEY, '1'); } catch (e) {}
+      }
+    })();
+  </script>
   <dialog id="quick-view-modal" class="quick-view-dialog" aria-label="Quick view">
     <button type="button" class="quick-view-close" aria-label="Close">&times;</button>
     <div id="quick-view-content"></div>
