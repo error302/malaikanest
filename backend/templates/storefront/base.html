@@ -565,7 +565,7 @@
             data.color_options.map(function (option) {
               var available = hasStock(data, 'color', option.value);
               return '<button type="button" class="qv-option' + (available ? '' : ' is-unavailable') + '"' +
-                ' data-option="color" data-value="' + esc(option.value) + '"' +
+                ' data-option="color" data-value="' + esc(option.value) + '" aria-pressed="false"' +
                 (available ? '' : ' disabled aria-disabled="true"') + '>' + esc(option.label) + '</button>';
             }).join('') +
             '</div></div>';
@@ -577,7 +577,7 @@
             data.size_options.map(function (option) {
               var available = hasStock(data, 'size', option.value);
               return '<button type="button" class="qv-option' + (available ? '' : ' is-unavailable') + '"' +
-                ' data-option="size" data-value="' + esc(option.value) + '"' +
+                ' data-option="size" data-value="' + esc(option.value) + '" aria-pressed="false"' +
                 (available ? '' : ' disabled aria-disabled="true"') + '>' + esc(option.label) + '</button>';
             }).join('') +
             '</div></div>';
@@ -700,8 +700,8 @@
         var stock = variant ? variant.stock : product.stock;
         if (stock <= 0) {
           button.disabled = true;
-          button.textContent = 'Sold out';
-          if (note) note.textContent = 'Back in stock soon.';
+          button.textContent = 'Unavailable';
+          if (note) note.textContent = 'This combination is out of stock.';
           syncQuantity(0);
           return;
         }
@@ -715,7 +715,10 @@
       function primeOptions() {
         content.querySelectorAll('.qv-option-group').forEach(function (group) {
           var options = group.querySelectorAll('.qv-option:not(:disabled)');
-          if (options.length === 1) options[0].classList.add('is-selected');
+          if (options.length === 1) {
+            options[0].classList.add('is-selected');
+            options[0].setAttribute('aria-pressed', 'true');
+          }
         });
         updatePurchaseState();
       }
@@ -937,7 +940,9 @@
         if (option && !option.disabled) {
           var attribute = option.getAttribute('data-option');
           content.querySelectorAll('[data-option="' + attribute + '"]').forEach(function (node) {
-            node.classList.toggle('is-selected', node === option);
+            var active = node === option;
+            node.classList.toggle('is-selected', active);
+            node.setAttribute('aria-pressed', active ? 'true' : 'false');
           });
           feedback('');
           updatePurchaseState();
