@@ -75,58 +75,100 @@ def search_products(queryset, all_products, query):
 
 
 def quick_view(request, slug):
-    """JSON endpoint for the quick-view modal on product cards."""
+    """JSON payload for the storefront quick-view dialog.
+
+    Returns public catalogue data plus live variant availability so the dialog
+    never guesses at stock or price. Everything here is presentation only:
+    AddToCartView still re-validates the product, variant and stock inside a
+    locked transaction, so a stale dialog can never oversell an item.
+    """
     from django.http import JsonResponse
+    from django.utils.html import strip_tags
+
     product = get_object_or_404(
-        shopping_queryset(Product.objects.filter(is_active=True, status=PUBLIC_STATUS).prefetch_related("images").select_related("category")),
+        shopping_queryset(
+            Product.objects.filter(is_active=True, status=PUBLIC_STATUS)
+            .prefetch_related("images")
+            .select_related("category")
+        ),
         slug=slug,
     )
     prepare_product(product)
-    variants = getattr(product, "shop_variants", None) or []
-    colors = []
-    sizes = []
+
+    variants = list(getattr(product, "shop_variants", None) or [])
+    color_options = []
+    size_options = []
     seen_colors = set()
-    for v in variants:
-        if v.shop_stock and v.color and v.color not in seen_colors:
-            seen_colors.add(v.color)
-            colors.append(v.color)
-        if v.shop_stock and v.size:
-            sizes.append(v.size)
+    seen_sizes = set()
+    variant_data = []
+
+    for variant in variants:
+        color = variant.color or ""
+        size = variant.size or ""
+        size_label = variant.get_size_display() if size else ""
+        color_label = variant.get_color_display() if color else ""
+
+        if color and color not in seen_colors:
+            seen_colors.add(color)
+            color_options.append({"value": color, "label": color_label or color})
+        if size and size not in seen_sizes:
+            seen_sizes.add(size)
+            size_options.append({"value": size, "label": size_label or size})
+
+        variant_data.append(
+            {
+                "id": str(variant.pk),
+                "color": color,
+                "color_label": color_label or color,
+                "size": size,
+                "size_label": size_label or size,
+                "stock": variant.shop_stock,
+                "price": str(variant.shop_price),
+            }
+        )
 
     gallery = []
-    for img in product.images.all():
-        url = img.get_image_url
+    for image in product.images.all():
+        url = image.get_image_url
         if url:
-            gallery.append({"url": url, "variant_id": img.variant_id, "alt_text": img.alt_text or ""})
-    if product.get_image_url and not any(g["url"] == product.get_image_url for g in gallery):
-        gallery.insert(0, {"url": product.get_image_url, "variant_id": None, "alt_text": "Cover photo"})
+            gallery.append(
+                {
+                    "url": url,
+                    "variant_id": str(image.variant_id) if image.variant_id else None,
+                    "alt_text": image.alt_text or "",
+                }
+            )
+    cover = product.get_image_url
+    if cover and not any(entry["url"] == cover for entry in gallery):
+        gallery.insert(0, {"url": cover, "variant_id": None, "alt_text": "Cover photo"})
 
-    variant_data = []
-    for v in variants:
-        variant_data.append({
-            "id": str(v.pk),
-            "size": v.size,
-            "color": v.color,
-            "stock": v.shop_stock,
-            "price": str(v.shop_price),
-        })
+    description = " ".join(strip_tags(product.description or "").split())[:600]
 
-    return JsonResponse({
-        "name": product.name,
-        "slug": product.slug,
-        "price": str(product.price),
-        "compare_price": str(product.compare_price) if product.compare_price else None,
-        "image": product.get_image_url or "",
-        "description": (product.description or "")[:200],
-        "category": product.category.name if product.category_id else "",
-        "age_group": product.get_age_group_display() if hasattr(product, "get_age_group_display") else product.age_group,
-        "colors": colors,
-        "sizes": list(dict.fromkeys(sizes)),
-        "in_stock": product.shop_stock > 0,
-        "url": f"/products/{product.slug}/",
-        "gallery": gallery,
-        "variants": variant_data,
-    })
+    return JsonResponse(
+        {
+            "product_id": str(product.pk),
+            "name": product.name,
+            "slug": product.slug,
+            "price": str(product.price),
+            "compare_price": str(product.compare_price) if product.compare_price else None,
+            "image": cover or "",
+            "description": description,
+            "category": product.category.name if product.category_id else "",
+            "age_group": (
+                product.get_age_group_display()
+                if hasattr(product, "get_age_group_display")
+                else product.age_group
+            ),
+            "color_options": color_options,
+            "size_options": size_options,
+            "variants": variant_data,
+            "stock": product.shop_stock,
+            "in_stock": product.shop_stock > 0,
+            "low_stock": 0 < product.shop_stock <= (product.low_stock_threshold or 5),
+            "url": f"/products/{product.slug}/",
+            "gallery": gallery,
+        }
+    )
 
 
 def search_suggest(request):

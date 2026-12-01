@@ -122,7 +122,54 @@ class CartView(View):
 class AddToCartView(View):
     """
     Atomically adds a product or variant to the session/user cart with stock checks.
+
+    The storefront quick-view dialog posts here with ``X-Requested-With:
+    XMLHttpRequest`` and gets JSON back (cart count + free-delivery progress) so
+    it can update the header without a page reload. Every other POST keeps the
+    original message + redirect behaviour used by the product page and the rest
+    of the storefront forms.
     """
+
+    @staticmethod
+    def _wants_json(request):
+        return (
+            request.headers.get("X-Requested-With") == "XMLHttpRequest"
+            or request.POST.get("format") == "json"
+        )
+
+    @staticmethod
+    def _cart_state(cart):
+        subtotal = cart.subtotal_amount() if cart else Decimal("0.00")
+        threshold = get_free_shipping_threshold()
+        remaining = max(Decimal("0.00"), threshold - subtotal)
+        count = sum(cart.items.values_list("quantity", flat=True)) if cart else 0
+        return count, subtotal, threshold, remaining
+
+    def _reply(self, request, *, ok, message, cart=None, redirect_url=None, status=None):
+        if self._wants_json(request):
+            from django.http import JsonResponse
+
+            count, subtotal, threshold, remaining = self._cart_state(cart)
+            return JsonResponse(
+                {
+                    "ok": ok,
+                    "message": message,
+                    "cart_count": count,
+                    "subtotal": str(subtotal),
+                    "free_shipping_threshold": str(threshold),
+                    "free_shipping_remaining": str(remaining),
+                    "free_shipping_qualified": subtotal > 0 and remaining <= 0,
+                    "cart_url": reverse("storefront:cart"),
+                },
+                status=status or (200 if ok else 400),
+            )
+
+        if ok:
+            messages.success(request, message)
+        else:
+            messages.error(request, message)
+        return redirect(redirect_url or reverse("storefront:cart"))
+
     def post(self, request):
         product_id = request.POST.get("product_id")
         variant_id = request.POST.get("variant_id") or None
@@ -130,12 +177,20 @@ class AddToCartView(View):
 
         try:
             quantity = int(request.POST.get("quantity", 1))
-            if quantity < 1:
-                messages.error(request, "Quantity must be at least 1.")
-                return redirect(redirect_url)
         except (ValueError, TypeError):
-            messages.error(request, "Invalid quantity.")
-            return redirect(redirect_url)
+            return self._reply(
+                request,
+                ok=False,
+                message="Invalid quantity.",
+                redirect_url=redirect_url,
+            )
+        if quantity < 1:
+            return self._reply(
+                request,
+                ok=False,
+                message="Quantity must be at least 1.",
+                redirect_url=redirect_url,
+            )
 
         cart = get_or_create_cart(request)
         with transaction.atomic():
@@ -145,8 +200,13 @@ class AddToCartView(View):
                 pk=product_id, is_active=True, status=PUBLIC_STATUS
             ).first()
             if not product:
-                messages.error(request, "Product is not available.")
-                return redirect(redirect_url)
+                return self._reply(
+                    request,
+                    ok=False,
+                    message="Product is not available.",
+                    cart=cart,
+                    redirect_url=redirect_url,
+                )
 
             has_variants = ProductVariant.objects.filter(product=product).exists()
             variant = None
@@ -155,11 +215,21 @@ class AddToCartView(View):
                     pk=variant_id, product=product, is_active=True
                 ).first()
                 if not variant:
-                    messages.error(request, "Selected variant is not available.")
-                    return redirect(redirect_url)
+                    return self._reply(
+                        request,
+                        ok=False,
+                        message="Selected variant is not available.",
+                        cart=cart,
+                        redirect_url=redirect_url,
+                    )
             elif has_variants:
-                messages.error(request, "Please choose a size or option for this item.")
-                return redirect(redirect_url)
+                return self._reply(
+                    request,
+                    ok=False,
+                    message="Please choose a size or option for this item.",
+                    cart=cart,
+                    redirect_url=redirect_url,
+                )
 
             # Determine available stock (variant stock never falls back to parent)
             if variant:
@@ -183,11 +253,13 @@ class AddToCartView(View):
             new_qty = current_qty + quantity
 
             if available_stock < new_qty:
-                messages.error(
+                return self._reply(
                     request,
-                    f"Only {available_stock} item(s) available in stock for '{product.name}'."
+                    ok=False,
+                    message=f"Only {available_stock} item(s) available in stock for '{product.name}'.",
+                    cart=cart,
+                    redirect_url=redirect_url,
                 )
-                return redirect(redirect_url)
 
             if cart_item:
                 cart_item.quantity = new_qty
@@ -202,9 +274,9 @@ class AddToCartView(View):
                     unit_price=unit_price,
                 )
 
-            messages.success(request, f"Added {product.name} to your bag.")
+            message = f"Added {product.name} to your bag."
 
-        return redirect(reverse("storefront:cart"))
+        return self._reply(request, ok=True, message=message, cart=cart)
 
 
 class UpdateCartItemView(View):

@@ -236,7 +236,7 @@
     ]
   }
   </script>
-  <link rel="stylesheet" href="{% static 'nest-home/storefront-design.css' %}?v=coast31">
+  <link rel="stylesheet" href="{% static 'nest-home/storefront-design.css' %}?v=coast32">
   <link rel="preload" as="image" href="{% static 'nest-home/coastal-campaign-mobile.webp' %}" fetchpriority="high" media="(max-width: 640px)">
   {% block extra_head %}{% endblock %}
 </head>
@@ -284,7 +284,7 @@
         </a>
         <a class="shop-header-bag" href="{% url 'storefront:cart' %}" aria-label="Cart, {{ cart_count|default:'0' }} items">
           <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M16 11V7a4 4 0 0 0-8 0v4M5 9h14l1 12H4L5 9Z"/></svg>
-          <span>{{ cart_count|default:'0' }}</span>
+          <span data-cart-count>{{ cart_count|default:'0' }}</span>
         </a>
       </div>
     </div>
@@ -387,7 +387,7 @@
         <span class="relative flex items-center">
           <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"/></svg>
           {% if cart_count %}
-          <span class="absolute -top-2 -right-2.5 inline-flex items-center justify-center min-w-[16px] h-4 px-1 rounded-full text-[9px] font-extrabold bg-[#C96E4B] text-white shadow-sm leading-none">{{ cart_count }}</span>
+          <span data-cart-count class="absolute -top-2 -right-2.5 inline-flex items-center justify-center min-w-[16px] h-4 px-1 rounded-full text-[9px] font-extrabold bg-[#C96E4B] text-white shadow-sm leading-none">{{ cart_count }}</span>
           {% endif %}
         </span>
         <span>Cart</span>
@@ -459,37 +459,90 @@
       }
     })();
   </script>
-  <dialog id="quick-view-modal" class="quick-view-dialog" aria-label="Quick view">
-    <div class="qv-dialog">
-      <button type="button" class="quick-view-close" aria-label="Close">&times;</button>
-      <div id="quick-view-content"></div>
+  <dialog id="quick-view-modal" class="quick-view-dialog" aria-labelledby="qv-title">
+    <div class="qv-dialog" tabindex="-1">
+      {% csrf_token %}
+      <button type="button" class="quick-view-close" data-qv-close aria-label="Close quick view">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+      <div id="quick-view-content" class="qv-content"></div>
     </div>
   </dialog>
   <script>
     (function () {
+      'use strict';
+
       var modal = document.getElementById('quick-view-modal');
+      if (!modal || typeof modal.showModal !== 'function') return;
+      var dialog = modal.querySelector('.qv-dialog');
       var content = document.getElementById('quick-view-content');
-      if (!modal || !content) return;
+      var closeBtn = modal.querySelector('[data-qv-close]');
+      var tokenInput = modal.querySelector('input[name="csrfmiddlewaretoken"]');
+      var csrfToken = tokenInput ? tokenInput.value : '';
+      var ADD_URL = '{% url "storefront:cart_add" %}';
 
-      var currentProduct = null;
-      var selectedVariant = null;
-      var qty = 1;
-      var focusTrap = null;
+      var product = null;
+      var variant = null;
+      var quantity = 1;
+      var galleryIndex = 0;
       var lastFocus = null;
+      var lockedScrollY = 0;
+      var isOpen = false;
+      var adding = false;
 
-      function esc(s) { return s ? String(s).replace(/[&<>"']/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }) : ''; }
-      function fmt(v) { return 'KES ' + Number(v).toLocaleString('en-KE', {maximumFractionDigits: 0}); }
+      function esc(value) {
+        if (value === null || value === undefined) return '';
+        return String(value).replace(/[&<>"']/g, function (character) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character];
+        });
+      }
 
-      function renderGallery(d) {
-        var imgs = d.gallery && d.gallery.length ? d.gallery : (d.image ? [{url: d.image}] : []);
-        if (!imgs.length) return '<div class="qv-no-photo">No photo available</div>';
-        var main = imgs[0].url;
-        var html = '<div class="qv-gallery">' +
-          '<div class="qv-main-photo"><img src="' + esc(main) + '" alt="' + esc(d.name) + '" width="600" height="600" loading="eager" fetchpriority="high"></div>';
-        if (imgs.length > 1) {
+      function money(value) {
+        var amount = Number(value);
+        if (!isFinite(amount)) amount = 0;
+        return 'KSh ' + amount.toLocaleString('en-KE', { maximumFractionDigits: 0 });
+      }
+
+      function galleryImages(data) {
+        var images = (data.gallery || []).filter(function (item) {
+          return item && item.url;
+        });
+        if (!images.length && data.image) images = [{ url: data.image, alt_text: data.name }];
+        return images;
+      }
+
+      function stockLabel(data) {
+        if (!data.in_stock || data.stock <= 0) return { text: 'Sold out', cls: 'is-out' };
+        if (data.stock <= 5 || data.low_stock) return { text: 'Only ' + data.stock + ' left', cls: 'is-low' };
+        return { text: 'In stock', cls: 'is-in' };
+      }
+
+      function renderGallery(data) {
+        var images = galleryImages(data);
+        var html = '<div class="qv-gallery">';
+        if (!images.length) {
+          html += '<div class="qv-no-photo">Photo coming soon</div></div>';
+          return html;
+        }
+        html += '<div class="qv-stage">' +
+          '<img class="qv-stage-img" src="' + esc(images[0].url) + '" alt="' +
+          esc(images[0].alt_text || data.name) + '" width="720" height="900" decoding="async" fetchpriority="high">';
+        if (!data.in_stock) html += '<span class="qv-soldout-flag">Sold out</span>';
+        if (images.length > 1) {
+          html += '<button type="button" class="qv-gallery-nav qv-gallery-prev" data-gallery-step="-1" aria-label="Previous photo">' +
+            '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15 5l-7 7 7 7"/></svg></button>' +
+            '<button type="button" class="qv-gallery-nav qv-gallery-next" data-gallery-step="1" aria-label="Next photo">' +
+            '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg></button>' +
+            '<span class="qv-gallery-count" aria-hidden="true">1 / ' + images.length + '</span>';
+        }
+        html += '</div>';
+        if (images.length > 1) {
           html += '<div class="qv-thumbs" role="group" aria-label="Product photos">';
-          imgs.forEach(function (img, i) {
-            html += '<button type="button" class="qv-thumb' + (i === 0 ? ' is-active' : '') + '" data-src="' + esc(img.url) + '" aria-label="Photo ' + (i + 1) + '"><img src="' + esc(img.url) + '" alt="" width="56" height="56" loading="lazy"></button>';
+          images.forEach(function (image, index) {
+            html += '<button type="button" class="qv-thumb' + (index === 0 ? ' is-active' : '') + '"' +
+              (index === 0 ? ' aria-current="true"' : '') +
+              ' data-gallery-index="' + index + '" aria-label="Photo ' + (index + 1) + ' of ' + images.length + '">' +
+              '<img src="' + esc(image.url) + '" alt="" width="56" height="56" loading="lazy" decoding="async"></button>';
           });
           html += '</div>';
         }
@@ -497,205 +550,443 @@
         return html;
       }
 
-      function renderVariants(d) {
-        if (!d.variants || !d.variants.length) return '';
-        var colors = d.colors && d.colors.length ? d.colors : [];
-        var sizes = d.sizes && d.sizes.length ? d.sizes : [];
-        var html = '';
-        if (colors.length) {
-          html += '<div class="qv-variant-group"><label>Colour</label><div class="qv-variant-options">';
-          colors.forEach(function (c) {
-            var available = d.variants.some(function (v) { return v.color === c && v.stock > 0; });
-            html += '<button type="button" class="qv-variant-opt' + (available ? '' : ' is-disabled') + '" data-variant-color="' + esc(c) + '" ' + (available ? '' : 'disabled') + '>' + esc(c) + '</button>';
-          });
-          html += '</div></div>';
-        }
-        if (sizes.length) {
-          html += '<div class="qv-variant-group"><label>Size</label><div class="qv-variant-options">';
-          sizes.forEach(function (s) {
-            var available = d.variants.some(function (v) { return v.size === s && v.stock > 0; });
-            html += '<button type="button" class="qv-variant-opt' + (available ? '' : ' is-disabled') + '" data-variant-size="' + esc(s) + '" ' + (available ? '' : 'disabled') + '>' + esc(s) + '</button>';
-          });
-          html += '</div></div>';
-        }
-        return html;
+      function hasStock(data, attribute, value) {
+        return (data.variants || []).some(function (item) {
+          return item.stock > 0 && item[attribute] === value;
+        });
       }
 
-      function renderProduct(d) {
-        var price = d.compare_price && parseFloat(d.compare_price) > parseFloat(d.price)
-          ? '<del class="qv-price-old">' + fmt(d.compare_price) + '</del><strong class="qv-price-now">' + fmt(d.price) + '</strong>'
-          : '<strong class="qv-price-now">' + fmt(d.price) + '</strong>';
-        var stock = d.in_stock
-          ? '<p class="qv-stock in-stock">In stock</p>'
-          : '<p class="qv-stock out-of-stock">Sold out</p>';
+      function renderOptions(data) {
+        var groups = '';
+        if (data.color_options && data.color_options.length) {
+          groups += '<div class="qv-option-group">' +
+            '<span class="qv-option-label" id="qv-colour-label">Colour</span>' +
+            '<div class="qv-option-list" role="group" aria-labelledby="qv-colour-label">' +
+            data.color_options.map(function (option) {
+              var available = hasStock(data, 'color', option.value);
+              return '<button type="button" class="qv-option' + (available ? '' : ' is-unavailable') + '"' +
+                ' data-option="color" data-value="' + esc(option.value) + '"' +
+                (available ? '' : ' disabled aria-disabled="true"') + '>' + esc(option.label) + '</button>';
+            }).join('') +
+            '</div></div>';
+        }
+        if (data.size_options && data.size_options.length) {
+          groups += '<div class="qv-option-group">' +
+            '<span class="qv-option-label" id="qv-size-label">Size</span>' +
+            '<div class="qv-option-list" role="group" aria-labelledby="qv-size-label">' +
+            data.size_options.map(function (option) {
+              var available = hasStock(data, 'size', option.value);
+              return '<button type="button" class="qv-option' + (available ? '' : ' is-unavailable') + '"' +
+                ' data-option="size" data-value="' + esc(option.value) + '"' +
+                (available ? '' : ' disabled aria-disabled="true"') + '>' + esc(option.label) + '</button>';
+            }).join('') +
+            '</div></div>';
+        }
+        return groups ? '<div class="qv-options">' + groups + '</div>' : '';
+      }
 
-        return '<div class="qv-layout">' +
-          renderGallery(d) +
+      function renderProduct(data) {
+        var stock = stockLabel(data);
+        var price = Number(data.price);
+        var compare = data.compare_price ? Number(data.compare_price) : 0;
+        var priceHtml = '<span class="qv-price-now" data-qv-price>' + money(price) + '</span>';
+        if (compare > price) priceHtml += '<s class="qv-price-old">' + money(compare) + '</s>';
+
+        return '<div class="qv-body">' +
+          renderGallery(data) +
           '<div class="qv-info">' +
-          '<h2 class="qv-title">' + esc(d.name) + '</h2>' +
-          '<p class="qv-price">' + price + '</p>' +
-          stock +
-          renderVariants(d) +
-          '<div class="qv-qty-row">' +
-            '<div class="qv-qty">' +
-              '<button type="button" class="qv-qty-btn" data-qty-step="-1" aria-label="Decrease quantity">−</button>' +
-              '<input type="number" class="qv-qty-input" value="1" min="1" max="99" aria-label="Quantity" inputmode="numeric">' +
-              '<button type="button" class="qv-qty-btn" data-qty-step="1" aria-label="Increase quantity">+</button>' +
+            (data.category ? '<p class="qv-eyebrow">' + esc(data.category) + '</p>' : '') +
+            '<h2 class="qv-title" id="qv-title">' + esc(data.name) + '</h2>' +
+            '<div class="qv-price-row">' +
+              '<p class="qv-price">' + priceHtml + '</p>' +
+              '<p class="qv-stock ' + stock.cls + '" data-qv-stock>' + esc(stock.text) + '</p>' +
             '</div>' +
-            '<p class="qv-stock-note" id="qv-stock-note"></p>' +
-          '</div>' +
-          '<button type="button" class="coast-button coast-button-mango qv-add-btn" id="qv-add-btn" disabled>Select options</button>' +
-          '<p class="qv-error" id="qv-error" hidden></p>' +
-          '<a class="qv-full-link" href="' + esc(d.url) + '">View full product details</a>' +
-          (d.description ? '<p class="qv-desc">' + esc(d.description) + '</p>' : '') +
+            (data.description ? '<p class="qv-desc">' + esc(data.description) + '</p>' : '') +
+            renderOptions(data) +
+            '<div class="qv-qty-row">' +
+              '<span class="qv-qty-label">Quantity</span>' +
+              '<div class="qv-qty">' +
+                '<button type="button" class="qv-qty-btn" data-qty-step="-1" aria-label="Decrease quantity">&minus;</button>' +
+                '<input class="qv-qty-input" type="number" inputmode="numeric" min="1" step="1" value="1" aria-label="Quantity">' +
+                '<button type="button" class="qv-qty-btn" data-qty-step="1" aria-label="Increase quantity">+</button>' +
+              '</div>' +
+              '<p class="qv-stock-note" data-qv-stock-note></p>' +
+            '</div>' +
+            '<div class="qv-actions">' +
+              '<button type="button" class="qv-add" data-qv-add disabled>Select options</button>' +
+              '<p class="qv-shipping" data-qv-shipping></p>' +
+              '<a class="qv-full-link" href="' + esc(data.url) + '">View full product details</a>' +
+            '</div>' +
+            '<p class="qv-feedback" data-qv-feedback role="status" aria-live="polite"></p>' +
           '</div>' +
           '</div>';
       }
 
-      function findMatchingVariant(d, color, size) {
-        if (!d.variants || !d.variants.length) return null;
-        return d.variants.find(function (v) {
-          return (color ? v.color === color : !v.color) && (size ? v.size === size : !v.size);
-        });
+      function loadingMarkup() {
+        return '<div class="qv-body" aria-hidden="true">' +
+          '<div class="qv-gallery"><div class="qv-skeleton qv-skeleton-media"></div></div>' +
+          '<div class="qv-info">' +
+            '<span class="qv-skeleton qv-skeleton-line qv-skeleton-eyebrow"></span>' +
+            '<span class="qv-skeleton qv-skeleton-line qv-skeleton-title"></span>' +
+            '<span class="qv-skeleton qv-skeleton-line"></span>' +
+            '<span class="qv-skeleton qv-skeleton-line qv-skeleton-short"></span>' +
+            '<span class="qv-skeleton qv-skeleton-button"></span>' +
+          '</div>' +
+          '</div>';
       }
 
-      function updateAddButton(d) {
-        var btn = document.getElementById('qv-add-btn');
-        var error = document.getElementById('qv-error');
-        if (!btn) return;
-        var hasColors = d.colors && d.colors.length;
-        var hasSizes = d.sizes && d.sizes.length;
-        var colorSelected = document.querySelector('.qv-variant-opt.is-selected[data-variant-color]');
-        var sizeSelected = document.querySelector('.qv-variant-opt.is-selected[data-variant-size]');
-        var needsColor = hasColors && !colorSelected;
-        var needsSize = hasSizes && !sizeSelected;
+      /* ---------- selection ---------- */
 
-        if (needsColor || needsSize) {
-          btn.disabled = true;
-          btn.textContent = 'Select options';
-          if (error) error.hidden = true;
+      function selectedValue(attribute) {
+        var node = content.querySelector('[data-option="' + attribute + '"].is-selected');
+        return node ? node.getAttribute('data-value') : '';
+      }
+
+      function findVariant(color, size) {
+        if (!product || !product.variants.length) return null;
+        var matches = product.variants.filter(function (item) {
+          if (color && item.color !== color) return false;
+          if (size && item.size !== size) return false;
+          return true;
+        });
+        return matches.length ? matches[0] : null;
+      }
+
+      function syncQuantity(max) {
+        var input = content.querySelector('.qv-qty-input');
+        if (!input) return;
+        var limit = max > 0 ? max : 1;
+        quantity = Math.max(1, Math.min(quantity || 1, limit));
+        input.max = String(limit);
+        input.value = String(quantity);
+      }
+
+      function updatePurchaseState() {
+        if (!product) return;
+        var button = content.querySelector('[data-qv-add]');
+        var note = content.querySelector('[data-qv-stock-note]');
+        var priceNode = content.querySelector('[data-qv-price]');
+        if (!button) return;
+
+        var color = selectedValue('color');
+        var size = selectedValue('size');
+        var needsColor = product.color_options.length > 0;
+        var needsSize = product.size_options.length > 0;
+        variant = findVariant(color, size);
+
+        if (variant && priceNode) priceNode.textContent = money(variant.price);
+
+        if (!product.in_stock || product.stock <= 0) {
+          button.disabled = true;
+          button.textContent = 'Sold out';
+          if (note) note.textContent = 'Back in stock soon.';
           return;
         }
 
-        if (d.variants && d.variants.length) {
-          var color = colorSelected ? colorSelected.dataset.variantColor : null;
-          var size = sizeSelected ? sizeSelected.dataset.variantSize : null;
-          var v = findMatchingVariant(d, color, size);
-          if (!v || v.stock <= 0) {
-            btn.disabled = true;
-            btn.textContent = 'Unavailable';
-            if (error) { error.textContent = 'This combination is out of stock.'; error.hidden = false; }
-            return;
-          }
-          selectedVariant = v;
-          var stockNote = document.getElementById('qv-stock-note');
-          if (stockNote) stockNote.textContent = v.stock + ' available';
-          btn.disabled = false;
-          btn.textContent = 'Add to bag';
-          if (error) error.hidden = true;
-        } else {
-          selectedVariant = null;
-          btn.disabled = false;
-          btn.textContent = 'Add to bag';
-          if (error) error.hidden = true;
+        var ready = (!needsColor || color) && (!needsSize || size);
+        if (!ready) {
+          button.disabled = true;
+          button.textContent = 'Select options';
+          if (note) note.textContent = '';
+          return;
         }
+        if (product.variants.length && !variant) {
+          button.disabled = true;
+          button.textContent = 'Unavailable';
+          if (note) note.textContent = 'This combination is out of stock.';
+          return;
+        }
+
+        var stock = variant ? variant.stock : product.stock;
+        if (stock <= 0) {
+          button.disabled = true;
+          button.textContent = 'Sold out';
+          if (note) note.textContent = 'Back in stock soon.';
+          syncQuantity(0);
+          return;
+        }
+
+        button.disabled = false;
+        button.textContent = 'Add to bag';
+        if (note) note.textContent = 'Up to ' + stock + ' available';
+        syncQuantity(stock);
       }
 
-      function selectVariantOpt(el) {
-        var group = el.closest('.qv-variant-options');
-        if (!group) return;
-        group.querySelectorAll('.qv-variant-opt').forEach(function (o) { o.classList.remove('is-selected'); });
-        el.classList.add('is-selected');
-        updateAddButton(currentProduct);
+      function primeOptions() {
+        content.querySelectorAll('.qv-option-group').forEach(function (group) {
+          var options = group.querySelectorAll('.qv-option:not(:disabled)');
+          if (options.length === 1) options[0].classList.add('is-selected');
+        });
+        updatePurchaseState();
       }
 
-      function openQuickView(slug) {
-        lastFocus = document.activeElement;
-        content.innerHTML = '<div class="qv-loading"><div class="skeleton skeleton-title"></div><div class="skeleton skeleton-number"></div><div class="skeleton skeleton-row"></div></div>';
+      /* ---------- feedback + cart ---------- */
+
+      function feedback(message, tone) {
+        var node = content.querySelector('[data-qv-feedback]');
+        if (!node) return;
+        node.textContent = message || '';
+        node.className = 'qv-feedback' + (tone ? ' is-' + tone : '');
+      }
+
+      function applyCartState(state) {
+        document.querySelectorAll('[data-cart-count]').forEach(function (node) {
+          node.textContent = state.cart_count;
+          node.hidden = !state.cart_count;
+        });
+        var bag = document.querySelector('.shop-header-bag');
+        if (bag) bag.setAttribute('aria-label', 'Cart, ' + state.cart_count + ' items');
+
+        var shipping = content.querySelector('[data-qv-shipping]');
+        if (!shipping) return;
+        var remaining = Number(state.free_shipping_remaining);
+        if (!isFinite(remaining)) remaining = 0;
+        if (state.free_shipping_qualified) shipping.textContent = 'Free Kenya-wide delivery unlocked.';
+        else if (remaining > 0) shipping.textContent = 'Add ' + money(remaining) + ' more for free delivery.';
+        else shipping.textContent = '';
+      }
+
+      function addToBag() {
+        if (!product || adding) return;
+        var button = content.querySelector('[data-qv-add]');
+        if (!button || button.disabled) return;
+        if (product.variants.length && !variant) {
+          feedback('Choose a size or colour first.', 'error');
+          return;
+        }
+
+        adding = true;
+        var original = button.textContent;
+        button.disabled = true;
+        button.textContent = 'Adding\u2026';
+
+        var body = new URLSearchParams();
+        body.set('product_id', product.product_id);
+        if (variant) body.set('variant_id', variant.id);
+        body.set('quantity', String(quantity));
+        body.set('csrfmiddlewaretoken', csrfToken);
+
+        fetch(ADD_URL, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: {
+            'X-Requested-With': 'XMLHttpRequest',
+            'X-CSRFToken': csrfToken,
+            'Accept': 'application/json'
+          },
+          body: body
+        })
+          .then(function (response) {
+            return response.text().then(function (text) {
+              var data = null;
+              try { data = JSON.parse(text); } catch (error) { data = null; }
+              if (!data) {
+                throw new Error(response.status === 403
+                  ? 'Your session expired. Please refresh the page.'
+                  : 'Could not add this item right now. Please try again.');
+              }
+              if (!response.ok || !data.ok) throw new Error(data.message || 'Could not add this item.');
+              return data;
+            });
+          })
+          .then(function (data) {
+            applyCartState(data);
+            feedback(data.message, 'success');
+            button.textContent = 'Added to bag';
+            window.setTimeout(function () {
+              button.disabled = false;
+              button.textContent = original;
+            }, 1800);
+          })
+          .catch(function (error) {
+            feedback(error.message || 'Could not add this item.', 'error');
+            button.disabled = false;
+            button.textContent = original;
+          })
+          .finally(function () {
+            adding = false;
+          });
+      }
+
+      /* ---------- gallery ---------- */
+
+      function goToGallery(index) {
+        if (!product) return;
+        var images = galleryImages(product);
+        if (!images.length) return;
+        galleryIndex = (index + images.length) % images.length;
+        var image = content.querySelector('.qv-stage-img');
+        var stage = image ? image.closest('.qv-stage') : null;
+        if (image) {
+          if (stage) stage.classList.remove('is-broken');
+          image.src = images[galleryIndex].url;
+          image.alt = images[galleryIndex].alt_text || product.name;
+        }
+        content.querySelectorAll('.qv-thumb').forEach(function (thumb, position) {
+          var active = position === galleryIndex;
+          thumb.classList.toggle('is-active', active);
+          if (active) thumb.setAttribute('aria-current', 'true');
+          else thumb.removeAttribute('aria-current');
+        });
+        var counter = content.querySelector('.qv-gallery-count');
+        if (counter) counter.textContent = (galleryIndex + 1) + ' / ' + images.length;
+      }
+
+      /* ---------- open / close ---------- */
+
+      function lockScroll() {
+        lockedScrollY = window.scrollY || window.pageYOffset || 0;
+        document.body.style.position = 'fixed';
+        document.body.style.top = (-lockedScrollY) + 'px';
+        document.body.style.left = '0';
+        document.body.style.right = '0';
+        document.body.style.width = '100%';
+        document.body.classList.add('qv-scroll-locked');
+      }
+
+      function unlockScroll() {
+        document.body.style.position = '';
+        document.body.style.top = '';
+        document.body.style.left = '';
+        document.body.style.right = '';
+        document.body.style.width = '';
+        document.body.classList.remove('qv-scroll-locked');
+        window.scrollTo(0, lockedScrollY);
+      }
+
+      function openQuickView(slug, trigger) {
+        lastFocus = trigger || document.activeElement;
+        product = null;
+        variant = null;
+        quantity = 1;
+        galleryIndex = 0;
+        adding = false;
+        content.scrollTop = 0;
+        content.innerHTML = loadingMarkup();
+        isOpen = true;
+        lockScroll();
         modal.showModal();
-        document.body.style.overflow = 'hidden';
-        fetch('/products/' + slug + '/quick-view/')
-          .then(function (r) { return r.json(); })
-          .then(function (d) {
-            currentProduct = d;
-            selectedVariant = null;
-            qty = 1;
-            content.innerHTML = renderProduct(d);
-            updateAddButton(d);
-            // Focus first focusable element for accessibility
-            var first = modal.querySelector('button, [href], input');
-            if (first) first.focus();
+        if (dialog) dialog.focus();
+
+        fetch('/products/' + encodeURIComponent(slug) + '/quick-view/', {
+          headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
+        })
+          .then(function (response) {
+            if (!response.ok) throw new Error('Product unavailable');
+            return response.json();
+          })
+          .then(function (data) {
+            if (!modal.open) return;
+            product = data;
+            content.innerHTML = renderProduct(data);
+            content.scrollTop = 0;
+            primeOptions();
+            if (dialog) dialog.focus();
           })
           .catch(function () {
-            content.innerHTML = '<div class="qv-error-state"><p>Could not load product.</p><a href="/products/' + slug + '/">View page</a></div>';
+            content.innerHTML = '<div class="qv-error-state">' +
+              '<p>We could not load this product just now.</p>' +
+              '<a class="coast-button coast-button-outline" href="/products/' + encodeURIComponent(slug) + '/">Open product page</a>' +
+              '</div>';
+            if (dialog) dialog.focus();
           });
+      }
+
+      function release() {
+        if (!isOpen) return;
+        isOpen = false;
+        unlockScroll();
+        if (lastFocus && typeof lastFocus.focus === 'function') lastFocus.focus();
       }
 
       function closeQuickView() {
         if (modal.open) modal.close();
-        document.body.style.overflow = '';
-        if (lastFocus && lastFocus.focus) lastFocus.focus();
+        release();
       }
 
-      // Open on eye icon click
-      document.addEventListener('click', function (e) {
-        var btn = e.target.closest('[data-quick-view]');
-        if (!btn) return;
-        e.preventDefault();
-        openQuickView(btn.getAttribute('data-quick-view'));
+      modal.addEventListener('close', release);
+
+      document.addEventListener('click', function (event) {
+        var trigger = event.target.closest('[data-quick-view]');
+        if (!trigger) return;
+        event.preventDefault();
+        openQuickView(trigger.getAttribute('data-quick-view'), trigger);
       });
 
-      // Close on backdrop click or close button
-      modal.addEventListener('click', function (e) {
-        if (e.target === modal) closeQuickView();
-      });
-      var closeBtn = modal.querySelector('.quick-view-close');
-      if (closeBtn) closeBtn.addEventListener('click', closeQuickView);
-      document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape' && modal.open) closeQuickView();
+      closeBtn.addEventListener('click', closeQuickView);
+
+      modal.addEventListener('click', function (event) {
+        if (event.target === modal) closeQuickView();
       });
 
-      // Variant selection
-      content.addEventListener('click', function (e) {
-        var opt = e.target.closest('.qv-variant-opt');
-        if (opt && !opt.disabled) { selectVariantOpt(opt); return; }
-        var thumb = e.target.closest('.qv-thumb');
+      modal.addEventListener('cancel', function (event) {
+        event.preventDefault();
+        closeQuickView();
+      });
+
+      content.addEventListener('error', function (event) {
+        var image = event.target;
+        if (!image || image.tagName !== 'IMG') return;
+        var stage = image.closest('.qv-stage');
+        if (stage) stage.classList.add('is-broken');
+        else image.hidden = true;
+      }, true);
+
+      content.addEventListener('click', function (event) {
+        var option = event.target.closest('.qv-option');
+        if (option && !option.disabled) {
+          var attribute = option.getAttribute('data-option');
+          content.querySelectorAll('[data-option="' + attribute + '"]').forEach(function (node) {
+            node.classList.toggle('is-selected', node === option);
+          });
+          feedback('');
+          updatePurchaseState();
+          return;
+        }
+
+        var thumb = event.target.closest('[data-gallery-index]');
         if (thumb) {
-          var mainImg = content.querySelector('.qv-main-photo img');
-          if (mainImg) mainImg.src = thumb.dataset.src;
-          content.querySelectorAll('.qv-thumb').forEach(function (t) { t.classList.remove('is-active'); });
-          thumb.classList.add('is-active');
+          goToGallery(parseInt(thumb.getAttribute('data-gallery-index'), 10) || 0);
           return;
         }
-        var qtyBtn = e.target.closest('[data-qty-step]');
-        if (qtyBtn) {
+
+        var step = event.target.closest('[data-gallery-step]');
+        if (step) {
+          goToGallery(galleryIndex + (parseInt(step.getAttribute('data-gallery-step'), 10) || 0));
+          return;
+        }
+
+        var qtyButton = event.target.closest('[data-qty-step]');
+        if (qtyButton) {
+          var delta = parseInt(qtyButton.getAttribute('data-qty-step'), 10) || 0;
           var input = content.querySelector('.qv-qty-input');
-          if (input) {
-            var v = parseInt(input.value || '1', 10) + parseInt(qtyBtn.dataset.qtyStep, 10);
-            var max = selectedVariant ? selectedVariant.stock : 99;
-            v = Math.max(1, Math.min(v, max));
-            input.value = v;
-            qty = v;
-          }
+          var max = variant ? variant.stock : (product ? product.stock : 0);
+          quantity = (parseInt(input.value, 10) || 1) + delta;
+          syncQuantity(max);
           return;
         }
-        var addBtn = e.target.closest('#qv-add-btn');
-        if (addBtn && !addBtn.disabled && currentProduct) {
-          // For now, navigate to full product page to add (keeps existing cart flow intact).
-          window.location.href = currentProduct.url + '?variant=' + (selectedVariant ? selectedVariant.id : '') + '&qty=' + qty;
+
+        if (event.target.closest('[data-qv-add]')) {
+          addToBag();
         }
       });
 
-      // Trap focus inside modal
-      modal.addEventListener('keydown', function (e) {
-        if (e.key !== 'Tab' || !modal.open) return;
-        var focusable = modal.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
-        var first = focusable[0], last = focusable[focusable.length - 1];
-        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      content.addEventListener('change', function (event) {
+        if (!event.target.classList.contains('qv-qty-input')) return;
+        var max = variant ? variant.stock : (product ? product.stock : 0);
+        quantity = parseInt(event.target.value, 10) || 1;
+        syncQuantity(max);
+      });
+
+      content.addEventListener('keydown', function (event) {
+        if (event.key !== 'Enter' || event.target.tagName !== 'INPUT') return;
+        if (!event.target.classList.contains('qv-qty-input')) return;
+        event.preventDefault();
+        addToBag();
       });
     })();
   </script>
+
   <script>
     (function () {
       var input = document.getElementById('shop-search');
