@@ -401,7 +401,7 @@ class ProductListView(View):
             ("category", "Category", category_options),
             ("age", "Age", Product.AGE_SIZE_CHOICES),
             ("size", "Size", Product.SHOP_SIZE_CHOICES),
-            ("condition", "Condition", (("new", "Brand New"), ("mtumba", "Pre-loved"))),
+            ("condition", "Condition", (("new", "Brand New"), ("mtumba", "Mtumba"))),
             ("price", "Price", [(value, title) for value, title, _ in self.PRICES]),
             ("availability", "Availability", (("in-stock", "In stock"),)),
             ("colour", "Colour", [(value, value) for value in colours]),
