@@ -80,14 +80,14 @@
     <header class="pdp-heading">
       <div class="pdp-heading-meta">
         <span>{{ product.category.name }}</span>
-        <span class="pdp-condition">{% if product.condition == 'mtumba' %}Pre-loved{% else %}Brand new{% endif %}</span>
+        <span class="pdp-condition">{% if product.condition == 'mtumba' %}Mtumba{% else %}Brand new{% endif %}</span>
       </div>
       <h1>{{ product.name }}</h1>
       <div class="pdp-badges">
         {% if product.is_new %}<span class="badge-new">New</span>{% endif %}
         {% if product.compare_price and product.compare_price > product.price %}<span class="badge-sale">Sale</span>{% endif %}
         {% if product.shop_stock > 0 and product.shop_stock <= product.low_stock_threshold %}<span class="badge-lowstock">Low stock</span>{% endif %}
-        {% if product.condition == 'mtumba' %}<span class="badge-preloved">Pre-loved</span>{% endif %}
+        {% if product.condition == 'mtumba' %}<span class="badge-preloved">Mtumba</span>{% endif %}
       </div>
       <div class="pdp-price-row">
         <span id="pdp-price">{% if default_variant %}KES {{ default_variant.shop_price|floatformat:"-2g" }}{% else %}KES {{ product.price|floatformat:"-2g" }}{% endif %}</span>

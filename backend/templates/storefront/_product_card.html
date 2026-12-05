@@ -20,7 +20,7 @@
       {% endwith %}
       <div class="shop-product-badges">
         {% if not product.shop_stock %}<span class="badge-soldout">Sold out</span>{% endif %}
-        {% if product.condition == 'mtumba' %}<span class="badge-preloved">Pre-loved</span>{% endif %}
+        {% if product.condition == 'mtumba' %}<span class="badge-preloved">Mtumba</span>{% endif %}
         {% if product.is_new %}<span class="badge-new">New</span>{% endif %}
         {% if product.compare_price and product.compare_price > product.price %}<span class="badge-sale">Sale</span>{% endif %}
         {% if product.shop_stock > 0 and product.shop_stock <= product.low_stock_threshold %}<span class="badge-lowstock">Low stock</span>{% endif %}
