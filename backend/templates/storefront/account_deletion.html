@@ -1,0 +1,16 @@
+{% extends "storefront/base.html" %}
+
+{% block title %}Delete your account | Malaika Nest{% endblock %}
+{% block meta_description %}Request deletion of your Malaika Nest account and find out which records the store retains.{% endblock %}
+
+{% block content %}
+<section class="coast-policy shop-frame coast-page" aria-labelledby="deletion-title">
+  <h1 id="deletion-title" class="font-serif text-3xl font-bold text-[#1b304a]">Delete your Malaika Nest account</h1>
+  <p>Email <strong>orders@malaikanest.com</strong> from the address you use to sign in, with the subject “Delete my Malaika Nest account”. Our support team verifies that you own the account before processing the request. You can do this without signing in.</p>
+  <p><a class="coast-button coast-button-primary" href="mailto:orders@malaikanest.com?subject=Delete%20my%20Malaika%20Nest%20account">Request account deletion by email</a></p>
+
+  <h2 class="font-serif text-xl font-bold text-[#1b304a]">What happens to your data</h2>
+  <p>We delete your login, account profile, saved items and saved basket. We retain order and payment records for as long as required for tax and accounting, or while needed to complete an order or resolve a dispute. Our support team confirms when your account has been deleted and explains any records we need to keep.</p>
+  <p><a class="coast-text-link" href="{% url 'storefront:privacy_policy' %}">Malaika Nest Privacy Policy</a></p>
+</section>
+{% endblock %}

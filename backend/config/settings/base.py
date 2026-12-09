@@ -158,6 +158,7 @@ USE_TZ = True
 
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+PLAY_APP_SIGNING_SHA256 = os.getenv("PLAY_APP_SIGNING_SHA256", "")
 
 # Versioned static assets can be cached for a year (we bump ?v= on every change).
 WHITENOISE_MAX_AGE = 31536000
