@@ -194,7 +194,7 @@ export function Dashboard() {
             </div>
             <div className="kpi">
               <span className="kpi-label">Paid orders</span>
-              <strong className="kpi-value">{data.payments?.to_dispatch ?? "—"}</strong>
+              <strong className="kpi-value">{data.paid_orders}</strong>
             </div>
             <div className="kpi">
               <span className="kpi-label">Pending payments</span>

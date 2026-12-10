@@ -46,7 +46,7 @@ export default function AdminReportsPage() {
   const ordersByStatus: Array<{ status: string; count: number }> = Array.isArray(report?.ordersByStatus)
     ? report.ordersByStatus
     : [];
-  const paidOrders = ordersByStatus
+  const paidOrders = report?.paidOrders ?? ordersByStatus
     .filter((s) => PAID_LIKE_STATUSES.includes(s.status))
     .reduce((sum, s) => sum + s.count, 0);
 

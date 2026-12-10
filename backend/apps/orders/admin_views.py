@@ -49,7 +49,8 @@ class AdminAnalyticsView(APIView):
         )
         total_received = sum(row["amount"] for row in payment_totals)
         open_orders = Order.objects.filter(status__in=[Order.STATUS_PENDING, Order.STATUS_INITIATED])
-        paid_orders = Order.objects.filter(status__in=['paid', 'processing', 'shipped', 'delivered'])
+        paid_orders = Order.objects.filter(status__in=[Order.STATUS_PAID, Order.STATUS_PROCESSING, Order.STATUS_SHIPPED, Order.STATUS_DELIVERED])
+        paid_orders_count = paid_orders.count()
         total_revenue = paid_orders.aggregate(total=Coalesce(Sum("total"), Value(0, output_field=DecimalField(max_digits=14, decimal_places=2))))["total"]
         total_orders = Order.objects.count()
         pending_orders = Order.objects.filter(status="pending").count()
@@ -107,6 +108,7 @@ class AdminAnalyticsView(APIView):
             {
                 "total_revenue": float(total_revenue or 0),
                 "total_orders": total_orders,
+                "paid_orders": paid_orders_count,
                 "pending_orders": pending_orders,
                 "total_users": total_users,
                 "total_products": total_products,
@@ -136,11 +138,11 @@ class AdminReportsView(APIView):
         start_date = datetime.date.today() - datetime.timedelta(days=days)
 
         orders = Order.objects.filter(created_at__date__gte=start_date)
-        paid_orders = orders.filter(status__in=['paid', 'processing', 'shipped', 'delivered'])
+        paid_orders = orders.filter(status__in=[Order.STATUS_PAID, Order.STATUS_PROCESSING, Order.STATUS_SHIPPED, Order.STATUS_DELIVERED])
         total_revenue = paid_orders.aggregate(total=Coalesce(Sum("total"), Value(0, output_field=DecimalField(max_digits=14, decimal_places=2))))["total"] or 0
         total_orders = orders.count()
-        paid_order_count = paid_orders.count()
-        average_order_value = float(total_revenue) / paid_order_count if paid_order_count else 0
+        paid_orders_count = paid_orders.count()
+        average_order_value = float(total_revenue) / paid_orders_count if paid_orders_count else 0
 
         distinct_users = set(paid_orders.exclude(user__isnull=True).values_list("user_id", flat=True))
         distinct_guests = set(
@@ -162,7 +164,7 @@ class AdminReportsView(APIView):
 
         six_months_ago = datetime.date.today() - datetime.timedelta(days=180)
         monthly = (
-            Order.objects.filter(status__in=['paid', 'processing', 'shipped', 'delivered'], created_at__date__gte=six_months_ago)
+            Order.objects.filter(status__in=[Order.STATUS_PAID, Order.STATUS_PROCESSING, Order.STATUS_SHIPPED, Order.STATUS_DELIVERED], created_at__date__gte=six_months_ago)
             .annotate(month=TruncMonth("created_at"))
             .values("month")
             .annotate(revenue=Coalesce(Sum("total"), Value(0, output_field=DecimalField(max_digits=14, decimal_places=2))))
@@ -192,6 +194,7 @@ class AdminReportsView(APIView):
             {
                 "totalRevenue": float(total_revenue),
                 "totalOrders": total_orders,
+                "paidOrders": paid_orders_count,
                 "averageOrderValue": round(average_order_value, 2),
                 "totalCustomers": total_customers,
                 "topProducts": top_products,

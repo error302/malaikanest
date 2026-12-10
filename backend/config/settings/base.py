@@ -158,6 +158,11 @@ USE_TZ = True
 
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+# Public distribution certificate from Play Console's Digital Asset Links JSON.
+PLAY_APP_SIGNING_SHA256 = os.getenv(
+    "PLAY_APP_SIGNING_SHA256",
+    "21:81:3C:CC:C2:E9:D3:47:05:67:EA:50:3A:21:ED:FD:79:D9:42:97:42:6D:8B:DA:6F:48:A9:E5:F8:78:AE:2F",
+)
 
 # Versioned static assets can be cached for a year (we bump ?v= on every change).
 WHITENOISE_MAX_AGE = 31536000

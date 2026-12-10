@@ -16,6 +16,9 @@ async function mock(page: Page) {
         awaiting_payment: 1,
         to_dispatch: 0,
       },
+      total_orders: 1,
+      paid_orders: 0,
+      total_users: 1,
       recent_orders: [{ id: 1, order_number: "MN-20260927-LONG", customer_name: "Example Customer", total: "1500", status: "pending", created_at: "2026-09-27" }],
       low_stock: [{ product: product.name, available: 2 }],
     };
