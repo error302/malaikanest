@@ -1,0 +1,35 @@
+plugins {
+    id 'com.android.application' version '9.0.1'
+}
+
+def uploadKeyPath = providers.environmentVariable('MALAIKA_PLAY_UPLOAD_KEYSTORE')
+def uploadKeyPassword = providers.environmentVariable('MALAIKA_PLAY_UPLOAD_PASSWORD')
+
+android {
+    namespace 'com.malaikanest.shop'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.malaikanest.shop'
+        minSdk 24
+        targetSdk 36
+        versionCode 1
+        versionName '1.0.0'
+    }
+
+    if (uploadKeyPath.isPresent()) {
+        signingConfigs {
+            release {
+                storeFile rootProject.file(uploadKeyPath.get())
+                storePassword uploadKeyPassword.get()
+                keyAlias 'malaika-play-upload'
+                keyPassword uploadKeyPassword.get()
+            }
+        }
+        buildTypes.release.signingConfig = signingConfigs.release
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0'
+}

@@ -270,6 +270,7 @@ export interface Analytics {
   };
   total_revenue: number;
   total_orders: number;
+  paid_orders: number;
   pending_orders: number;
   total_users: number;
   total_products: number;

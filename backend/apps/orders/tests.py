@@ -49,6 +49,7 @@ class AdminPaymentSummaryTest(TestCase):
             "awaiting_payment": 1,
             "to_dispatch": 1,
         })
+        self.assertEqual(response.data["paid_orders"], 2)
         self.assertEqual(client.get(path, {"payment_days": "all"}).data["payments"]["received"], "1505.55")
         self.assertEqual(client.get(path, {"payment_days": "999"}).status_code, 400)
 

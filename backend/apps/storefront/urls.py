@@ -9,6 +9,7 @@ from apps.accounts import storefront_auth
 app_name = "storefront"
 
 urlpatterns = [
+    path(".well-known/assetlinks.json", pwa.asset_links, name="asset_links"),
     path("manifest.webmanifest", pwa.manifest, name="manifest"),
     path("sw.js", pwa.service_worker, name="service_worker"),
     # SEO
@@ -50,6 +51,7 @@ urlpatterns = [
 
     # Customer account (session-based, server-rendered)
     path("account/", storefront_auth.AccountHomeView.as_view(), name="account"),
+    path("account/delete/", views.StaticPageView.as_view(template_name="storefront/account_deletion.html"), name="account_deletion"),
     path("account/signin/", storefront_auth.SignInView.as_view(), name="signin"),
     path("account/signup/", storefront_auth.SignUpView.as_view(), name="signup"),
     path("account/signout/", storefront_auth.SignOutView.as_view(), name="signout"),
