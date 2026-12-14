@@ -1,6 +1,10 @@
 {% extends "storefront/base.html" %}
 {% load cloudinary_tags static %}
 
+{% block robots %}
+  {% if total_count == 0 %}<meta name="robots" content="noindex,follow">{% endif %}
+{% endblock %}
+
 {% block title %}
   {% if selected_category %}{{ selected_category.name }} — {% endif %}Products · Malaika Nest
 {% endblock %}

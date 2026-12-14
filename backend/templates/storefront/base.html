@@ -53,6 +53,7 @@
   <link rel="manifest" href="{% url 'storefront:manifest' %}">
   <!-- Canonical URL -->
   <link rel="canonical" href="https://malaikanest.com{{ request.path }}">
+  {% block robots %}{% endblock %}
 
   <!-- Local SEO & Geo Meta Tags for Mombasa, Kenya Proximity Ranking -->
   <meta name="geo.region" content="KE-28">
